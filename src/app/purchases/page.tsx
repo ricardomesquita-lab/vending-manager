@@ -1,22 +1,22 @@
 import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { PurchaseForm } from "@/features/purchases/purchase-form";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic = "force-dynamic";
 
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
 
 export default async function PurchasesPage() {
-  const supabase = await createClient();
-  if (!supabase) redirect("/login");
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) redirect("/login");
+  const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
   const [{ data: profile }, { data: suppliers }, { data: products }, { data: purchases, error }] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase.from("suppliers").select("id,name").eq("active", true).order("name"),
-    supabase.from("products").select("id,name,image_url,vat_rate,average_cost_ex_vat").eq("active", true).order("name"),
-    supabase.from("purchases").select("id,total_inc_vat,suppliers(name)").order("purchase_date", { ascending: false }).limit(50),
+    store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    store.from("suppliers").select("id,name").eq("active", true).order("name"),
+    store.from("products").select("id,name,image_url,vat_rate,average_cost_ex_vat").eq("active", true).order("name"),
+    store.from("purchases").select("id,total_inc_vat,suppliers(name)").order("purchase_date", { ascending: false }).limit(50),
   ]);
   const isAdmin = profile?.role === "administrator";
 

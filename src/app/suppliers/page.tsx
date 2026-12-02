@@ -1,18 +1,18 @@
 import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { SupplierForm } from "@/features/suppliers/supplier-form";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage() {
-  const supabase = await createClient();
-  if (!supabase) redirect("/login");
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) redirect("/login");
+  const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
   const [{ data: profile }, { data: suppliers, error }] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase.from("suppliers").select("id,name,supplier_code").order("name"),
+    store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    store.from("suppliers").select("id,name,supplier_code").order("name"),
   ]);
   const isAdmin = profile?.role === "administrator";
 

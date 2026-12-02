@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { ExpenseForm } from "@/features/finance/expense-form";
 import { ExcelExport } from "@/features/finance/excel-export";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic="force-dynamic";
 const cats:Record<string,string>={electricity:"Eletricidade",rent:"Renda",maintenance:"Manutenção",fuel_travel:"Combustível e deslocações",commissions:"Comissões",consumables:"Consumíveis",other:"Outras despesas"};

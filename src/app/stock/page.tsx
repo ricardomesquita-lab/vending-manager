@@ -3,25 +3,25 @@ import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { InventorySection } from "@/features/inventory/inventory-section";
 import { machinePanelClasses, machinePanelHeadingClasses } from "@/features/machines/machine-panel-colors";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic = "force-dynamic";
 
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
 
 export default async function StockPage() {
-  const supabase = await createClient();
-  if (!supabase) redirect("/login");
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) redirect("/login");
+  const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
   const [{ data: profile }, { data: warehouse, error: warehouseError }, { data: machineStock, error: machineError }, { data: movements, error: movementsError }, { data: products }, { data: machines }, { data: counts, error: countsError }] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase.from("warehouse_stock").select("product_id,quantity,products(name,image_url,warehouse_minimum,average_cost_ex_vat)").order("product_id"),
-    supabase.from("machine_stock").select("machine_id,product_id,quantity,machines(name,code),products(name,image_url,machine_minimum,average_cost_ex_vat)").order("machine_id"),
-    supabase.from("stock_movements").select("id,movement_type,location,quantity_delta,created_at,created_by,reason,products(name,image_url),machines(name)").order("created_at", { ascending: false }).limit(50),
-    supabase.from("products").select("id,name,image_url").eq("active", true).order("name"),
-    supabase.from("machines").select("id,name,code").eq("status", "active").order("name"),
-    supabase.from("inventory_counts").select("id,scope,status,machine_id,justification,created_at,machines(name,code),profiles(full_name),inventory_count_lines(product_id,quantity_before,quantity_counted,quantity_difference,products(name,image_url))").order("created_at", { ascending: false }).limit(30),
+    store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    store.from("warehouse_stock").select("product_id,quantity,products(name,image_url,warehouse_minimum,average_cost_ex_vat)").order("product_id"),
+    store.from("machine_stock").select("machine_id,product_id,quantity,machines(name,code),products(name,image_url,machine_minimum,average_cost_ex_vat)").order("machine_id"),
+    store.from("stock_movements").select("id,movement_type,location,quantity_delta,created_at,created_by,reason,products(name,image_url),machines(name)").order("created_at", { ascending: false }).limit(50),
+    store.from("products").select("id,name,image_url").eq("active", true).order("name"),
+    store.from("machines").select("id,name,code").eq("status", "active").order("name"),
+    store.from("inventory_counts").select("id,scope,status,machine_id,justification,created_at,machines(name,code),profiles(full_name),inventory_count_lines(product_id,quantity_before,quantity_counted,quantity_difference,products(name,image_url))").order("created_at", { ascending: false }).limit(30),
   ]);
   const error = warehouseError || machineError || movementsError;
   const warehouseValue = (warehouse ?? []).reduce((sum, row) => sum + row.quantity * Number(row.products?.[0]?.average_cost_ex_vat ?? 0), 0);

@@ -2,31 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
-async function uploadProductImage(supabase: Awaited<ReturnType<typeof createClient>>, userId: string, formData: FormData): Promise<{ url?: string; error?: string }> {
+async function prepareProductImage(formData: FormData) {
   const file = formData.get("product_image");
   if (!(file instanceof File) || file.size === 0) return {};
   const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
   if (!extensions[file.type]) return { error: "A foto deve estar em formato JPG, PNG ou WebP." };
   if (file.size > 5 * 1024 * 1024) return { error: "A foto não pode exceder 5 MB." };
-  if (!supabase) return { error: "Configure a ligação ao Supabase antes de carregar fotos." };
-  const path = `${userId}/${randomUUID()}.${extensions[file.type]}`;
-  const { error } = await supabase.storage.from("product-images").upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
-  if (error) return { error: `Não foi possível carregar a foto. Detalhe: ${error.message}` };
-  return { url: supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl };
+  const id = randomUUID();
+  const contents = Buffer.from(await file.arrayBuffer()).toString('base64');
+  return { url: `/product-images/${id}`, image: { id, mimeType: file.type, contents } };
 }
 
 export async function createProduct(formData: FormData): Promise<string | null> {
-  const supabase = await createClient();
-  if (!supabase) return "Configure a ligação ao Supabase antes de criar produtos.";
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { data: { user } } = await store.auth.getUser();
   if (!user) return "Inicie sessão para continuar.";
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "administrator") return "Só um administrador pode criar produtos.";
-  const uploadedImage = await uploadProductImage(supabase, user.id, formData);
-  if (uploadedImage.error) return uploadedImage.error;
-
   const name = String(formData.get("name") ?? "").trim();
   const categoryId = String(formData.get("category_id") ?? "");
   const salePrice = Number(formData.get("sale_price_gross"));
@@ -38,7 +33,9 @@ export async function createProduct(formData: FormData): Promise<string | null> 
     return "Verifique o nome, categoria, preços, IVA e stocks mínimos.";
   }
 
-  const { error } = await supabase.from("products").insert({
+  const uploadedImage = await prepareProductImage(formData);
+  if (uploadedImage.error) return uploadedImage.error;
+  const { error } = await store.from("products").insert({
     internal_code: `AUTO-${randomUUID()}`,
     name,
     image_url: uploadedImage.url ?? null,
@@ -50,7 +47,7 @@ export async function createProduct(formData: FormData): Promise<string | null> 
     sale_price_gross: salePrice,
     warehouse_minimum: warehouseMinimum,
     machine_minimum: machineMinimum,
-  });
+  }).withImage(uploadedImage.image);
   if (error) return error.code === "23505" ? "Já existe um produto com esse código." : `Não foi possível guardar o produto. Detalhe: ${error.message}`;
   revalidatePath("/products");
   revalidatePath("/stock");
@@ -60,14 +57,12 @@ export async function createProduct(formData: FormData): Promise<string | null> 
 }
 
 export async function updateProduct(productId: string, formData: FormData): Promise<string | null> {
-  const supabase = await createClient();
-  if (!supabase) return "Configure a ligação ao Supabase antes de editar produtos.";
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { data: { user } } = await store.auth.getUser();
   if (!user) return "Inicie sessão para continuar.";
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "administrator") return "Só um administrador pode editar produtos.";
-  const uploadedImage = await uploadProductImage(supabase, user.id, formData);
-  if (uploadedImage.error) return uploadedImage.error;
   const name = String(formData.get("name") ?? "").trim();
   const categoryId = String(formData.get("category_id") ?? "");
   const salePrice = Number(formData.get("sale_price_gross"));
@@ -77,7 +72,9 @@ export async function updateProduct(productId: string, formData: FormData): Prom
   if (!name || !categoryId || !Number.isFinite(salePrice) || salePrice < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100 || !Number.isInteger(warehouseMinimum) || warehouseMinimum < 0 || !Number.isInteger(machineMinimum) || machineMinimum < 0) {
     return "Verifique o nome, categoria, preço, IVA e stocks mínimos.";
   }
-  const { error } = await supabase.from("products").update({
+  const uploadedImage = await prepareProductImage(formData);
+  if (uploadedImage.error) return uploadedImage.error;
+  const { error } = await store.from("products").update({
     name,
     ...(uploadedImage.url ? { image_url: uploadedImage.url } : {}),
     category_id: categoryId,
@@ -88,7 +85,7 @@ export async function updateProduct(productId: string, formData: FormData): Prom
     warehouse_minimum: warehouseMinimum,
     machine_minimum: machineMinimum,
     active: formData.get("active") === "on",
-  }).eq("id", productId);
+  }).eq("id", productId).withImage(uploadedImage.image);
   if (error) return error.code === "23505" ? "Já existe outro produto com esse código." : `Não foi possível atualizar o produto. Detalhe: ${error.message}`;
   revalidatePath("/products");
   revalidatePath("/purchases");
@@ -99,17 +96,17 @@ export async function updateProduct(productId: string, formData: FormData): Prom
 }
 
 export async function setMachinePrice(formData: FormData): Promise<string | null> {
-  const supabase = await createClient();
-  if (!supabase) return "Configure a ligação ao Supabase antes de definir preços por máquina.";
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { data: { user } } = await store.auth.getUser();
   if (!user) return "Inicie sessão para continuar.";
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "administrator") return "Só um administrador pode alterar preços.";
   const machineId = String(formData.get("machine_id") ?? "");
   const productId = String(formData.get("product_id") ?? "");
   const price = Number(formData.get("sale_price_gross"));
   if (!machineId || !productId || !Number.isFinite(price) || price < 0) return "Escolha uma máquina, um produto e um preço válido.";
-  const { error } = await supabase.from("machine_product_prices").upsert({ machine_id: machineId, product_id: productId, sale_price_gross: price }, { onConflict: "machine_id,product_id" });
+  const { error } = await store.from("machine_product_prices").upsert({ machine_id: machineId, product_id: productId, sale_price_gross: price }, { onConflict: "machine_id,product_id" });
   if (error) return "Não foi possível guardar o preço por máquina.";
   revalidatePath("/products");
   return null;

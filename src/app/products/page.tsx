@@ -4,24 +4,24 @@ import { ProductForm } from "@/features/products/product-form";
 import { ProductEditDialog } from "@/features/products/product-edit-dialog";
 import { MachinePriceForm } from "@/features/products/machine-price-form";
 import { ProductThumbnail } from "@/components/product-thumbnail";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic = "force-dynamic";
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
 
 export default async function ProductsPage() {
-  const supabase = await createClient();
-  if (!supabase) redirect("/login");
-  const { data: { user } } = await supabase.auth.getUser();
+  const store = await createClient();
+  if (!store) redirect("/login");
+  const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
   const [{ data: profile }, { data: categories }, { data: suppliers }, { data: machines }, { data: machinePrices }, { data: priceHistory }, { data: products, error }] = await Promise.all([
-    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase.from("product_categories").select("id,name").eq("active", true).order("name"),
-    supabase.from("suppliers").select("id,name").eq("active", true).order("name"),
-    supabase.from("machines").select("id,name").eq("status", "active").order("name"),
-    supabase.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").order("created_at", { ascending: false }),
-    supabase.from("product_price_history").select("id,sale_price_gross,changed_at,machines(name),products(name,image_url)").order("changed_at", { ascending: false }).limit(50),
-    supabase.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,warehouse_minimum,machine_minimum,active,product_categories(name)").order("name"),
+    store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    store.from("product_categories").select("id,name").eq("active", true).order("name"),
+    store.from("suppliers").select("id,name").eq("active", true).order("name"),
+    store.from("machines").select("id,name").eq("status", "active").order("name"),
+    store.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").order("created_at", { ascending: false }),
+    store.from("product_price_history").select("id,sale_price_gross,changed_at,machines(name),products(name,image_url)").order("changed_at", { ascending: false }).limit(50),
+    store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,warehouse_minimum,machine_minimum,active,product_categories(name)").order("name"),
   ]);
   const isAdmin = profile?.role === "administrator";
   const activeProducts = (products ?? []).filter((product) => product.active).map(({ id, name, image_url }) => ({ id, name, image_url }));

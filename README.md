@@ -1,27 +1,18 @@
 # Vending Manager
 
-Aplicação web para gerir operações de um pequeno espaço de vending. Idioma e apresentação em português europeu, moeda EUR e fuso horário Europe/Lisbon.
+Aplicação de gestão de máquinas de vending com armazenamento partilhado em PostgreSQL e acesso privado por chave de acesso (*passkey*).
 
-## Requisitos
+## Desenvolvimento
 
-- Node.js 20.9 ou superior
-- pnpm
-- Projeto Supabase
+Use Node.js 24 e pnpm. Instale as dependências com `pnpm install --frozen-lockfile`.
 
-## Desenvolvimento local
+1. Configure `DATABASE_URL` com a ligação a uma base Neon dedicada e vazia. Use `VENDING_ORIGIN=http://localhost:3000` para teste local.
+2. Gere um código aleatório de 32 bytes e guarde em `VENDING_SETUP_CODE_HASH` o SHA-256 do código, em hexadecimal. Guarde o código original em privado para registar a primeira chave de acesso.
+3. Execute `pnpm db:initialize` e `pnpm dev` com as variáveis disponíveis no ambiente.
+4. Abra `/login`, introduza o código de configuração e registe a primeira chave. Depois do primeiro registo, o código perde a validade. Para acrescentar outra chave, use **Adicionar chave de acesso** no painel após iniciar sessão.
 
-1. Instale as dependências com `pnpm install`.
-2. Copie `.env.example` para `.env.local` e preencha o URL e a chave pública `publishable` do projeto Supabase.
-3. Execute pela ordem os ficheiros da pasta `supabase/migrations` no SQL Editor do projeto Supabase.
-4. Crie os utilizadores em Supabase Auth. Os utilizadores novos recebem o perfil `operator`; promova um utilizador inicial a `administrator` através do painel SQL seguro do Supabase.
-5. Execute `pnpm dev` e abra http://localhost:3000.
+## Vercel
 
-Nunca exponha uma chave `secret`/`service_role` no navegador nem a inclua no repositório. A chave `anon` continua suportada para projetos antigos, mas deve preferir-se a chave `publishable`.
+Defina `DATABASE_URL`, `VENDING_ORIGIN` (a origem HTTPS do domínio de produção) e `VENDING_SETUP_CODE_HASH` em Production. O build de produção inicializa a base dedicada se estiver vazia. A inicialização pode ser repetida e recusa bases que já tenham uma tabela de máquinas sem o esquema esperado. Gere o SQL sem o aplicar com `node scripts/prepare-postgres-schema.mjs`.
 
-## Estado
-
-A Fase 1 inclui a base de autenticação, perfis, políticas RLS e as três máquinas de demonstração. As Fases 2 e 3 incluem migrations e ecrãs para produtos, fornecedores, compras, stocks, reposições, inventários, vendas e caixa. A Fase 4 acrescenta despesas administrativas, indicadores financeiros, rentabilidade por máquina e produto, dashboard e relatórios com exportação `.xlsx`. A Fase 5 acrescenta PWA, suporte mobile, cabeçalhos de segurança, verificações automatizadas e procedimentos de cópia/restauro. Não são criados produtos, fornecedores, despesas, vendas ou compras fictícios.
-
-Aplicar todas as migrations de `supabase/migrations` por ordem antes de usar os módulos correspondentes. A migration mais recente `202611130001_auto_replenishment_after_sale.sql` acrescenta a reposição automática depois de cada venda.
-
-Execute `pnpm test`, `pnpm lint`, `pnpm typecheck` e `pnpm build` antes da publicação. Consulte `TESTS.md` e `DEPLOYMENT.md` para validação com Supabase, cópias de segurança e restauro.
+Execute `pnpm test`, `pnpm typecheck` e `pnpm build` antes de publicar. Use uma base separada para ensaiar as operações e confirme o acesso em ambos os dispositivos depois da publicação.

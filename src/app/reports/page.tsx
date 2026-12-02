@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { ExcelExport } from "@/features/finance/excel-export";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/postgres/server";
 
 export const dynamic="force-dynamic";
 const eur=new Intl.NumberFormat("pt-PT",{style:"currency",currency:"EUR"});
