@@ -51,10 +51,13 @@ test('the product form shows a saved VOLTA selection and a separate total', asyn
   assert.match(marked, /Depósito por embalagem: \+0,10\s*€/);
   assert.match(marked, /Custo sem IVA \+ depósito: 0,85\s*€/);
   for (const html of [marked, display({ product })]) {
-    assert.match(html, /Margem de venda por unidade/);
-    assert.match(html, /0,25\s*€ · 25\s*%/);
+    assert.match(html, /Margem de venda por unidade com IVA/);
+    assert.match(html, /0,3075\s*€ · 25\s*%/);
+    assert.match(html, /compra com IVA \(0,9225\s*€\)/);
+    assert.match(html, /Preço de venda sugerido<\/p><div[^>]*><p[^>]*>1,80\s*€/);
+    assert.match(html, /name="sale_price_gross" value="1.23"/);
   }
-  assert.match(display({ product: { ...product, average_cost_ex_vat: 1.1 } }), /-0,10\s*€ · -10\s*%/);
+  assert.match(display({ product: { ...product, average_cost_ex_vat: 1.1 } }), /-0,123\s*€ · -10\s*%/);
 });
 
 test('create and edit persist the selection, without folding the deposit into product prices', async () => {

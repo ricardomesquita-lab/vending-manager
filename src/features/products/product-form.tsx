@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { createProduct, updateProduct } from "@/features/products/actions";
 
-import { saleMargin } from "@/features/products/sale-margin.mjs";
+import { saleMargin, suggestedSalePrice } from "@/features/products/sale-margin.mjs";
 import { purchaseCost, purchaseCostWithVolta, VOLTA_DEPOSIT } from "@/features/products/volta.mjs";
 
 const marginPercentage = new Intl.NumberFormat("pt-PT", { style: "percent", maximumFractionDigits: 1 });
@@ -40,6 +40,7 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
   const [salePrice, setSalePrice] = useState(String(product?.sale_price_gross ?? ""));
   const [vatRate, setVatRate] = useState(String(product?.vat_rate ?? 23));
   const margin = saleMargin(salePrice, vatRate, baseCost);
+  const suggested = suggestedSalePrice(baseCost);
   const validCost = baseCost !== "" && Number.isFinite(Number(baseCost)) && Number(baseCost) >= 0;
   return (
     <form className="grid gap-4 rounded-2xl border border-[var(--line)] bg-white p-5 sm:grid-cols-2" onSubmit={(event) => {
@@ -87,15 +88,24 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
         {hasVolta && <span className="mt-1 block text-xs font-normal text-[var(--muted)]">Não incluas aqui os {purchaseCost.format(VOLTA_DEPOSIT)} do depósito VOLTA.</span>}
       </label>
       <div className="rounded-xl border border-[var(--line)] bg-slate-50 p-3 sm:col-span-2">
-        <p className="text-sm font-medium">Margem de venda por unidade</p>
+        <p className="text-sm font-medium">Margem de venda por unidade com IVA</p>
         <div aria-live="polite">
           {margin ? <>
             <p className={`mt-1 text-lg font-semibold ${margin.perUnit < 0 ? "text-red-700" : "text-[var(--brand)]"}`}>
               {purchaseCost.format(margin.perUnit)}{margin.fraction !== null && <> · {marginPercentage.format(margin.fraction)}</>}
             </p>
-            <p className="mt-1 text-xs text-[var(--muted)]">Venda sem IVA ({purchaseCost.format(margin.netSale)}) menos custo sem IVA ({purchaseCost.format(Number(baseCost))}). Não inclui o depósito VOLTA nem outras despesas.</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Venda com IVA ({purchaseCost.format(margin.grossSale)}) menos compra com IVA ({purchaseCost.format(margin.grossPurchase)}), usando a taxa indicada na ficha para a compra. Não inclui o depósito VOLTA nem outras despesas.</p>
           </> : <p className="mt-1 text-sm text-[var(--muted)]">Preenche os preços e o IVA para ver a margem.</p>}
         </div>
+      </div>
+      <div className="rounded-xl border border-[var(--line)] bg-slate-50 p-3 sm:col-span-2">
+        <p className="text-sm font-medium">Preço de venda sugerido</p>
+        <div aria-live="polite">
+          {suggested === null
+            ? <p className="mt-1 text-sm text-[var(--muted)]">Preenche o preço de compra sem IVA para ver a sugestão.</p>
+            : <p className="mt-1 text-lg font-semibold text-[var(--brand)]">{purchaseCost.format(suggested)}</p>}
+        </div>
+        <p className="mt-1 text-xs text-[var(--muted)]">Preço de compra sem IVA × 2,4. É só uma referência e não inclui o depósito VOLTA.</p>
       </div>
       <label className="text-sm font-medium">Stock mínimo no armazém<input name="warehouse_minimum" type="number" min="0" step="1" defaultValue={product?.warehouse_minimum ?? 0} required className="field" /></label>
       <label className="text-sm font-medium sm:col-span-2">Descrição (opcional)<textarea name="description" rows={2} maxLength={1000} defaultValue={product?.description ?? ""} className="field h-auto py-3" /></label>
