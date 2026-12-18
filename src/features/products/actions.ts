@@ -45,6 +45,7 @@ export async function createProduct(formData: FormData): Promise<string | null> 
   if (uploadedImage.error) return uploadedImage.error;
   const { error } = await store.from("products").insert({
     internal_code: `AUTO-${randomUUID()}`,
+    active: formData.get("active_present") !== "on" || formData.get("active") === "on",
     name,
     image_url: uploadedImage.url ?? null,
     category_id: categoryId,

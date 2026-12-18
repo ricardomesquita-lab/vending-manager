@@ -31,14 +31,23 @@ async function compressProductImage(file: File): Promise<File> {
   return new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: Date.now() });
 }
 
-export function ProductForm({ categories, suppliers, product }: { categories: Choice[]; suppliers: Choice[]; product?: ExistingProduct }) {
+type ProductFormProps = { categories: Choice[]; suppliers: Choice[] } & (
+  | { product?: ExistingProduct; template?: never }
+  | { template: ExistingProduct; product?: never }
+);
+
+export function ProductForm({ categories, suppliers, product, template }: ProductFormProps) {
+  const initial = product ?? template;
+  const name = template ? template.name.slice(0, 142).trimEnd() + " (cópia)" : product?.name;
+  const unavailableCategory = initial?.category_id && !categories.some(item => item.id === initial.category_id);
+  const unavailableSupplier = initial?.preferred_supplier_id && !suppliers.some(item => item.id === initial.preferred_supplier_id);
   const [error, setError] = useState("");
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [hasVolta, setHasVolta] = useState(product?.has_volta ?? false);
-  const [baseCost, setBaseCost] = useState(String(product?.average_cost_ex_vat ?? 0));
-  const [salePrice, setSalePrice] = useState(String(product?.sale_price_gross ?? ""));
-  const [vatRate, setVatRate] = useState(String(product?.vat_rate ?? 23));
+  const [hasVolta, setHasVolta] = useState(initial?.has_volta ?? false);
+  const [baseCost, setBaseCost] = useState(String(initial?.average_cost_ex_vat ?? 0));
+  const [salePrice, setSalePrice] = useState(String(initial?.sale_price_gross ?? ""));
+  const [vatRate, setVatRate] = useState(String(initial?.vat_rate ?? 23));
   const margin = saleMargin(salePrice, vatRate, baseCost);
   const suggested = suggestedSalePrice(baseCost);
   const validCost = baseCost !== "" && Number.isFinite(Number(baseCost)) && Number(baseCost) >= 0;
@@ -58,10 +67,10 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
         }
       })();
     }}>
-      <label className="text-sm font-medium">Nome<input name="name" required maxLength={150} defaultValue={product?.name} className="field" /></label>
+      <label className="text-sm font-medium">Nome<input name="name" required maxLength={150} defaultValue={name} className="field" /></label>
       <label className="text-sm font-medium">Foto do produto (opcional)<input name="product_image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; setPhotoPreview(file ? URL.createObjectURL(file) : null); }} className="field file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2" /><span className="mt-1 block text-xs font-normal text-[var(--muted)]">Escolha uma foto do computador ou telemóvel. A imagem é otimizada automaticamente antes de guardar.{product?.image_url ? " Já existe uma foto; só será substituída se escolher outra." : ""}</span>{(photoPreview || product?.image_url) && <span className="mt-2 flex items-center gap-2"><ProductThumbnail imageUrl={photoPreview ?? product?.image_url} name={product?.name ?? "Novo produto"} size="md" /><span className="text-xs font-normal">Pré-visualização da foto</span></span>}</label>
-      <label className="text-sm font-medium">Categoria<select name="category_id" required defaultValue={product?.category_id ?? ""} className="field"><option value="" disabled>Escolher categoria</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="text-sm font-medium">Fornecedor preferencial<select name="preferred_supplier_id" defaultValue={product?.preferred_supplier_id ?? ""} className="field"><option value="">Sem fornecedor definido</option>{suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="text-sm font-medium">Categoria<select name="category_id" required defaultValue={initial?.category_id ?? ""} className="field"><option value="" disabled>Escolher categoria</option>{unavailableCategory && <option value={initial?.category_id}>Categoria atual (inativa)</option>}{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="text-sm font-medium">Fornecedor preferencial<select name="preferred_supplier_id" defaultValue={initial?.preferred_supplier_id ?? ""} className="field"><option value="">Sem fornecedor definido</option>{unavailableSupplier && <option value={initial?.preferred_supplier_id ?? ""}>Fornecedor atual (inativo)</option>}{suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="text-sm font-medium">
         Preço de compra sem IVA (€)
         <input name="average_cost_ex_vat" type="number" min="0" max="99999999.9999" step="0.0001" value={baseCost} onChange={(event) => setBaseCost(event.target.value)} required className="field" />
@@ -107,11 +116,12 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
         </div>
         <p className="mt-1 text-xs text-[var(--muted)]">Preço de compra sem IVA × 2,4. É só uma referência e não inclui o depósito VOLTA.</p>
       </div>
-      <label className="text-sm font-medium">Stock mínimo no armazém<input name="warehouse_minimum" type="number" min="0" step="1" defaultValue={product?.warehouse_minimum ?? 0} required className="field" /></label>
-      <label className="text-sm font-medium sm:col-span-2">Descrição (opcional)<textarea name="description" rows={2} maxLength={1000} defaultValue={product?.description ?? ""} className="field h-auto py-3" /></label>
-      {product && <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="active" defaultChecked={product.active} className="h-4 w-4 accent-[var(--brand)]" /> Produto ativo</label>}
+      <label className="text-sm font-medium">Stock mínimo no armazém<input name="warehouse_minimum" type="number" min="0" step="1" defaultValue={initial?.warehouse_minimum ?? 0} required className="field" /></label>
+      <label className="text-sm font-medium sm:col-span-2">Descrição (opcional)<textarea name="description" rows={2} maxLength={1000} defaultValue={initial?.description ?? ""} className="field h-auto py-3" /></label>
+      {initial && <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="active" defaultChecked={initial.active} className="h-4 w-4 accent-[var(--brand)]" /> Produto ativo</label>}
+      {template && <input type="hidden" name="active_present" value="on" />}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{error}</p>}
-      <div className="sm:col-span-2"><button disabled={pending || categories.length === 0} className="rounded-xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A guardar…" : product ? "Guardar alterações" : "Criar produto"}</button></div>
+      <div className="sm:col-span-2"><button disabled={pending || (categories.length === 0 && !unavailableCategory)} className="rounded-xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A guardar…" : product ? "Guardar alterações" : template ? "Criar produto duplicado" : "Criar produto"}</button></div>
     </form>
   );
 }

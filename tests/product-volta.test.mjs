@@ -115,3 +115,77 @@ test('new and existing installations use the same additive default-off migration
   const upgrade = await readFile(new URL('../scripts/initialize-postgres.mjs', import.meta.url), 'utf8');
   assert.match(upgrade, /if \(!present\)[\s\S]*202612180001_product_volta\.sql/);
 });
+
+test('Duplicar opens a new product form prefilled with the original settings, without the original photo', async () => {
+  const mockThumbnail = ({ imageUrl }) => imageUrl ? createElement('img', { src: imageUrl, alt: '' }) : null;
+  const { ProductForm } = await load('../src/features/products/product-form.tsx', {
+    '@/features/products/volta.mjs': volta,
+    '@/features/products/sale-margin.mjs': margin,
+    '@/components/product-thumbnail': { ProductThumbnail: mockThumbnail },
+    '@/features/products/actions': {},
+  });
+  const dialogs = {
+    '@/features/products/product-form': { ProductForm },
+    '@/components/product-thumbnail': { ProductThumbnail: mockThumbnail },
+  };
+  const display = async mode => {
+    const { ProductEditDialog } = await load('../src/features/products/product-edit-dialog.tsx', {
+      ...dialogs, react: { useState: () => [mode, () => {}] },
+    });
+    return renderToStaticMarkup(createElement(ProductEditDialog, {
+      categories: [{ id: 'bebidas', name: 'Bebidas' }],
+      suppliers: [{ id: 'dist', name: 'Distribuidor' }],
+      product: { id: 'original', name: 'Sumo de Laranja', category_id: 'bebidas', description: 'Garrafa 330 ml', preferred_supplier_id: 'dist', vat_rate: 23, sale_price_gross: 1.50, average_cost_ex_vat: 0.6, warehouse_minimum: 5, has_volta: true, active: false, image_url: '/product-images/original' },
+    }));
+  };
+
+  assert.match(await display(null), /aria-label="Duplicar Sumo de Laranja"/);
+  const html = await display('duplicate');
+  const form = html.slice(html.indexOf('<form'));
+  assert.match(form, /name="name" value="Sumo de Laranja \(cópia\)"/);
+  assert.match(form, /value="bebidas" selected=""/);
+  assert.match(form, /value="dist" selected=""/);
+  assert.match(form, /name="average_cost_ex_vat" value="0.6"/);
+  assert.match(form, /name="sale_price_gross" value="1.5"/);
+  assert.match(form, /name="vat_rate" value="23"/);
+  assert.match(form, /name="warehouse_minimum" value="5"/);
+  assert.match(form, /name="has_volta" value="on"/);
+  assert.match(form, /Garrafa 330 ml/);
+  assert.match(form, /name="active"\/>/);
+  assert.match(form, /Criar produto duplicado/);
+  assert.doesNotMatch(form, /product-images\/original|Guardar alterações/);
+  assert.match(await display('edit'), /Guardar alterações/);
+});
+
+test('saving a variant creates a separate code and does not carry over stock, identity or image', async () => {
+  const writes = [];
+  const query = {
+    select() { return this; },
+    eq() { return this; },
+    maybeSingle: async () => ({ data: { role: 'administrator' } }),
+    insert(data) { writes.push(data); return this; },
+    withImage: async () => ({ error: null }),
+  };
+  const { createProduct } = await load('../src/features/products/actions.ts', {
+    'next/cache': { revalidatePath() {} },
+    '@/lib/postgres/server': { createClient: async () => ({
+      auth: { getUser: async () => ({ data: { user: { id: 'admin' } } }) },
+      from: (table) => { assert.ok(['profiles', 'products'].includes(table)); return query; },
+    }) },
+  });
+  const form = new FormData();
+  for (const [k,v] of Object.entries({ name: 'Sumo de Laranja', category_id: 'bebidas', sale_price_gross: '1.50', average_cost_ex_vat: '0.60', vat_rate: '23', warehouse_minimum: '5', has_volta: 'on', preferred_supplier_id: 'dist' })) form.set(k,v);
+  assert.equal(await createProduct(form), null);
+  form.set('name', 'Sumo de Maçã');
+  form.set('active_present', 'on');
+  assert.equal(await createProduct(form), null);
+  assert.notEqual(writes[0].internal_code, writes[1].internal_code);
+  assert.equal(writes[0].active, true);
+  assert.equal(writes[1].active, false);
+  assert.equal(writes[1].name, 'Sumo de Maçã');
+  assert.equal(writes[1].image_url, null);
+  assert.ok(!('barcode' in writes[1]) && !('id' in writes[1]));
+  for (const field of ['category_id', 'sale_price_gross', 'average_cost_ex_vat', 'vat_rate', 'warehouse_minimum', 'has_volta', 'preferred_supplier_id']) {
+    assert.equal(writes[0][field], writes[1][field]);
+  }
+});
