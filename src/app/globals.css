@@ -19,3 +19,10 @@ button { min-height: 2.75rem; }
 :focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
 @media (max-width: 640px) { body { padding-bottom: env(safe-area-inset-bottom); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+:root { --app-header-height: 74px; }
+.app-brand-header { min-height: var(--app-header-height); background: #fff; border-bottom: 1px solid var(--line); }
+.app-brand-inner { min-height: calc(var(--app-header-height) - 1px); max-width: 72rem; margin-inline: auto; padding: 8px 20px; display: flex; align-items: center; }
+.app-brand-link { display: inline-flex; align-items: center; max-width: 100%; min-height: 44px; border-radius: 12px; }
+.app-brand-link img { display: block; width: auto; max-width: 100%; height: auto; }
+@media (min-width: 640px) { .app-brand-inner { padding-inline: 32px; } }

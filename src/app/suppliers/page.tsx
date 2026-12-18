@@ -17,7 +17,7 @@ export default async function SuppliersPage() {
   const isAdmin = profile?.role === "administrator";
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
-    <header className="mb-6"><p className="text-sm font-semibold tracking-wide text-[var(--brand)]">VENDING MANAGER</p><h1 className="mt-1 text-2xl font-semibold">Fornecedores</h1></header>
+    <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Fornecedores</h1></header>
     <PhaseTwoNav />
     {isAdmin && <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Novo fornecedor</h2><SupplierForm /></section>}
     <section className="mt-8"><h2 className="mb-3 text-lg font-semibold">Lista de fornecedores</h2>

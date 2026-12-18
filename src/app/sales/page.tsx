@@ -36,8 +36,7 @@ export default async function SalesPage({searchParams}: {searchParams: Promise<F
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
     <header className="mb-6">
-      <p className="text-sm font-semibold tracking-wide text-[var(--brand)]">VENDING MANAGER</p>
-      <h1 className="mt-1 text-2xl font-semibold">Vendas</h1>
+            <h1 className="mt-1 text-2xl font-semibold">Vendas</h1>
       <p className="mt-2 text-sm text-[var(--muted)]">Dinheiro físico retirado e trocos repostos, por dia. Não é um registo de vendas individuais.</p>
     </header>
     <PhaseTwoNav />

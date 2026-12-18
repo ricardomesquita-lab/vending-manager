@@ -27,7 +27,7 @@ export default async function ProductsPage() {
   const activeProducts = (products ?? []).filter((product) => product.active).map(({ id, name, image_url }) => ({ id, name, image_url }));
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
-    <header className="mb-6"><p className="text-sm font-semibold tracking-wide text-[var(--brand)]">VENDING MANAGER</p><h1 className="mt-1 text-2xl font-semibold">Produtos</h1></header>
+    <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Produtos</h1></header>
     <PhaseTwoNav />
     {isAdmin && <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Novo produto</h2>{categories?.length ? <ProductForm categories={categories} suppliers={suppliers ?? []} /> : <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Execute a migration da Fase 2 para criar as categorias iniciais.</p>}</section>}
     <section className="mt-8">

@@ -28,7 +28,7 @@ export default async function StockPage() {
   const machineValue = (machineStock ?? []).reduce((sum, row) => sum + row.quantity * Number(row.products?.[0]?.average_cost_ex_vat ?? 0), 0);
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
-    <header className="mb-6"><p className="text-sm font-semibold tracking-wide text-[var(--brand)]">VENDING MANAGER</p><h1 className="mt-1 text-2xl font-semibold">Stocks</h1></header>
+    <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Stocks</h1></header>
     <PhaseTwoNav />
     {error ? <p className="mt-7 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar o stock. Confirme se as migrations foram aplicadas.</p> : <>
       <div className="mt-7 grid gap-3 sm:grid-cols-2"><article className="rounded-2xl border border-[var(--line)] bg-white p-5"><p className="text-sm text-[var(--muted)]">Valor de custo no armazém</p><p className="mt-2 text-2xl font-semibold">{euro.format(warehouseValue)}</p></article><article className="rounded-2xl border border-[var(--line)] bg-white p-5"><p className="text-sm text-[var(--muted)]">Valor de custo nas máquinas</p><p className="mt-2 text-2xl font-semibold">{euro.format(machineValue)}</p></article></div>
