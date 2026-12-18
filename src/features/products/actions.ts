@@ -4,6 +4,14 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/postgres/server";
 
+function readPurchaseCost(value: FormDataEntryValue | null) {
+  if (typeof value !== "string") return null;
+  const amount = value.trim().replace(",", ".");
+  if (!/^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/.test(amount)) return null;
+  const cost = Number(amount);
+  return Number.isFinite(cost) && cost <= 99999999.9999 ? cost : null;
+}
+
 async function prepareProductImage(formData: FormData) {
   const file = formData.get("product_image");
   if (!(file instanceof File) || file.size === 0) return {};
@@ -26,9 +34,10 @@ export async function createProduct(formData: FormData): Promise<string | null> 
   const categoryId = String(formData.get("category_id") ?? "");
   const salePrice = Number(formData.get("sale_price_gross"));
   const vatRate = Number(formData.get("vat_rate"));
-  const averageCost = Number(formData.get("average_cost_ex_vat") ?? 0);
+  const averageCost = readPurchaseCost(formData.get("average_cost_ex_vat") ?? "0");
+  if (averageCost === null) return "Indique um preço de compra válido, com até quatro casas decimais.";
   const warehouseMinimum = Number(formData.get("warehouse_minimum") ?? 0);
-  if (!name || !categoryId || !Number.isFinite(salePrice) || salePrice < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100 || !Number.isFinite(averageCost) || averageCost < 0 || !Number.isInteger(warehouseMinimum) || warehouseMinimum < 0) {
+  if (!name || !categoryId || !Number.isFinite(salePrice) || salePrice < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100 || !Number.isInteger(warehouseMinimum) || warehouseMinimum < 0) {
     return "Verifique o nome, categoria, preços, IVA e stocks mínimos.";
   }
 
@@ -67,6 +76,9 @@ export async function updateProduct(productId: string, formData: FormData): Prom
   const salePrice = Number(formData.get("sale_price_gross"));
   const vatRate = Number(formData.get("vat_rate"));
   const warehouseMinimum = Number(formData.get("warehouse_minimum"));
+  const costProvided = formData.has("average_cost_ex_vat");
+  const averageCost = readPurchaseCost(formData.get("average_cost_ex_vat"));
+  if (costProvided && averageCost === null) return "Indique um preço de compra válido, com até quatro casas decimais.";
   if (!name || !categoryId || !Number.isFinite(salePrice) || salePrice < 0 || !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100 || !Number.isInteger(warehouseMinimum) || warehouseMinimum < 0) {
     return "Verifique o nome, categoria, preço, IVA e stocks mínimos.";
   }
@@ -81,6 +93,7 @@ export async function updateProduct(productId: string, formData: FormData): Prom
     vat_rate: vatRate,
     sale_price_gross: salePrice,
     warehouse_minimum: warehouseMinimum,
+    ...(averageCost === null ? {} : { average_cost_ex_vat: averageCost }),
     ...(formData.has("has_volta") ? { has_volta: formData.get("has_volta") === "on" } : {}),
     active: formData.get("active") === "on",
   }).eq("id", productId).withImage(uploadedImage.image);

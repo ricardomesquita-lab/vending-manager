@@ -55,8 +55,11 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
       <label className="text-sm font-medium">Foto do produto (opcional)<input name="product_image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; setPhotoPreview(file ? URL.createObjectURL(file) : null); }} className="field file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2" /><span className="mt-1 block text-xs font-normal text-[var(--muted)]">Escolha uma foto do computador ou telemóvel. A imagem é otimizada automaticamente antes de guardar.{product?.image_url ? " Já existe uma foto; só será substituída se escolher outra." : ""}</span>{(photoPreview || product?.image_url) && <span className="mt-2 flex items-center gap-2"><ProductThumbnail imageUrl={photoPreview ?? product?.image_url} name={product?.name ?? "Novo produto"} size="md" /><span className="text-xs font-normal">Pré-visualização da foto</span></span>}</label>
       <label className="text-sm font-medium">Categoria<select name="category_id" required defaultValue={product?.category_id ?? ""} className="field"><option value="" disabled>Escolher categoria</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label className="text-sm font-medium">Fornecedor preferencial<select name="preferred_supplier_id" defaultValue={product?.preferred_supplier_id ?? ""} className="field"><option value="">Sem fornecedor definido</option>{suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      {!product && <label className="text-sm font-medium">Custo inicial sem IVA (€)<input name="average_cost_ex_vat" type="number" min="0" step="0.0001" value={baseCost} onChange={(event) => setBaseCost(event.target.value)} required className="field" /></label>}
-      {product && <p className="text-sm text-[var(--muted)]">Custo médio sem IVA: {purchaseCost.format(Number(baseCost))}</p>}
+      <label className="text-sm font-medium">
+        Preço de compra sem IVA (€)
+        <input name="average_cost_ex_vat" type="number" min="0" max="99999999.9999" step="0.0001" value={baseCost} onChange={(event) => setBaseCost(event.target.value)} required className="field" />
+        <span className="mt-1 block text-xs font-normal text-[var(--muted)]">Preço por unidade, sem incluir o depósito VOLTA.</span>
+      </label>
       <div className="rounded-xl border border-[var(--line)] p-3 sm:col-span-2">
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" checked={hasVolta} onChange={(event) => setHasVolta(event.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />

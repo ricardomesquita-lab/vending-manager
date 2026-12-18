@@ -43,6 +43,8 @@ test('the product form shows a saved VOLTA selection and a separate total', asyn
   const marked = display({ product: { ...product, has_volta: true } });
   assert.match(marked, /type="checkbox"[^>]*checked=""[^>]*\/>Embalagem com sistema VOLTA/);
   assert.match(marked, /name="has_volta" value="on"/);
+  assert.match(marked, /Preço de compra sem IVA/);
+  assert.match(marked, /name="average_cost_ex_vat" value="0.75"/);
   assert.match(marked, /Depósito por embalagem: \+0,10\s*€/);
   assert.match(marked, /Custo sem IVA \+ depósito: 0,85\s*€/);
 });
@@ -71,15 +73,29 @@ test('create and edit persist the selection, without folding the deposit into pr
   assert.equal(writes[0].has_volta, true);
   assert.equal(writes[0].average_cost_ex_vat, 0.75);
   assert.equal(writes[0].sale_price_gross, 1.20);
+  form.set('average_cost_ex_vat', '0,8241');
+  form.set('preferred_supplier_id', 'novo-fornecedor');
   assert.equal(await updateProduct('agua', form), null);
   assert.equal(writes[1].has_volta, true);
-  assert.ok(!('average_cost_ex_vat' in writes[1]));
+  assert.equal(writes[1].average_cost_ex_vat, 0.8241);
+  assert.equal(writes[1].preferred_supplier_id, 'novo-fornecedor');
+  assert.equal(writes[1].sale_price_gross, 1.20);
   form.set('has_volta', 'off');
   assert.equal(await updateProduct('agua', form), null);
   assert.equal(writes[2].has_volta, false);
   form.delete('has_volta');
+  form.delete('average_cost_ex_vat');
   assert.equal(await updateProduct('agua', form), null);
   assert.ok(!('has_volta' in writes[3]));
+  assert.ok(!('average_cost_ex_vat' in writes[3]));
+  for (const invalid of ['', '-1', '0.12345', '100000000', 'foo']) {
+    form.set('average_cost_ex_vat', invalid);
+    assert.match(await updateProduct('agua', form), /preço de compra válido/);
+  }
+  assert.equal(writes.length, 4);
+  form.set('average_cost_ex_vat', '0');
+  assert.equal(await updateProduct('agua', form), null);
+  assert.equal(writes[4].average_cost_ex_vat, 0);
 });
 
 test('new and existing installations use the same additive default-off migration', async () => {
