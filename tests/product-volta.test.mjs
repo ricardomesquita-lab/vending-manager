@@ -6,6 +6,7 @@ import { runInThisContext } from 'node:vm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as margin from '../src/features/products/sale-margin.mjs';
 import * as volta from '../src/features/products/volta.mjs';
 import { schemaSql } from '../scripts/prepare-postgres-schema.mjs';
 
@@ -32,13 +33,15 @@ test('VOLTA adds exactly ten cents per unit without rounding the base cost to ce
 test('the product form shows a saved VOLTA selection and a separate total', async () => {
   const { ProductForm } = await load('../src/features/products/product-form.tsx', {
     '@/features/products/volta.mjs': volta,
+    '@/features/products/sale-margin.mjs': margin,
     '@/components/product-thumbnail': { ProductThumbnail: () => null },
     '@/features/products/actions': {},
   });
   const categories = [{ id: 'bebidas', name: 'Bebidas' }];
-  const product = { id: 'agua', name: 'Água', category_id: 'bebidas', vat_rate: 23, sale_price_gross: 1.2, average_cost_ex_vat: 0.75, warehouse_minimum: 5, active: true };
+  const product = { id: 'agua', name: 'Água', category_id: 'bebidas', vat_rate: 23, sale_price_gross: 1.23, average_cost_ex_vat: 0.75, warehouse_minimum: 5, active: true };
   const display = props => renderToStaticMarkup(createElement(ProductForm, { categories, suppliers: [], ...props }));
   assert.match(display({}), /name="has_volta" value="off"/);
+  assert.match(display({}), /Preenche os preços e o IVA para ver a margem/);
   assert.doesNotMatch(display({ product }), /Custo sem IVA \+ depósito/);
   const marked = display({ product: { ...product, has_volta: true } });
   assert.match(marked, /type="checkbox"[^>]*checked=""[^>]*\/>Embalagem com sistema VOLTA/);
@@ -47,6 +50,11 @@ test('the product form shows a saved VOLTA selection and a separate total', asyn
   assert.match(marked, /name="average_cost_ex_vat" value="0.75"/);
   assert.match(marked, /Depósito por embalagem: \+0,10\s*€/);
   assert.match(marked, /Custo sem IVA \+ depósito: 0,85\s*€/);
+  for (const html of [marked, display({ product })]) {
+    assert.match(html, /Margem de venda por unidade/);
+    assert.match(html, /0,25\s*€ · 25\s*%/);
+  }
+  assert.match(display({ product: { ...product, average_cost_ex_vat: 1.1 } }), /-0,10\s*€ · -10\s*%/);
 });
 
 test('create and edit persist the selection, without folding the deposit into product prices', async () => {
