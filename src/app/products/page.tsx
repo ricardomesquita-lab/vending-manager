@@ -21,7 +21,7 @@ export default async function ProductsPage() {
     store.from("machines").select("id,name").eq("status", "active").order("name"),
     store.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").order("created_at", { ascending: false }),
     store.from("product_price_history").select("id,sale_price_gross,changed_at,machines(name),products(name,image_url)").order("changed_at", { ascending: false }).limit(50),
-    store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,warehouse_minimum,machine_minimum,active,product_categories(name)").order("name"),
+    store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,warehouse_minimum,active,product_categories(name)").order("name"),
   ]);
   const isAdmin = profile?.role === "administrator";
   const activeProducts = (products ?? []).filter((product) => product.active).map(({ id, name, image_url }) => ({ id, name, image_url }));

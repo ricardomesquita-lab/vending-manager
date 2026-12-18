@@ -12,8 +12,7 @@ const moreLinks = [
   ["/expenses", "Despesas"],
   ["/suppliers", "Fornecedores"],
   ["/products", "Produtos"],
-  ["/purchases", "Compras"],
-  ["/sales", "Histórico de vendas"],
+  ["/sales", "Vendas"],
   ["/stock", "Stocks"],
   ["/reports", "Relatórios"],
 ] as const;

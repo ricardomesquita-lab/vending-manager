@@ -5,7 +5,7 @@ import { ProductThumbnail } from "@/components/product-thumbnail";
 import { createProduct, updateProduct } from "@/features/products/actions";
 
 type Choice = { id: string; name: string };
-type ExistingProduct = { id: string; name: string; category_id: string; description: string; preferred_supplier_id: string | null; vat_rate: number; sale_price_gross: number; average_cost_ex_vat: number; warehouse_minimum: number; machine_minimum: number; active: boolean; image_url?: string | null };
+type ExistingProduct = { id: string; name: string; category_id: string; description: string; preferred_supplier_id: string | null; vat_rate: number; sale_price_gross: number; average_cost_ex_vat: number; warehouse_minimum: number; active: boolean; image_url?: string | null };
 
 async function compressProductImage(file: File): Promise<File> {
   if (file.size > 20 * 1024 * 1024) throw new Error("A foto original não pode exceder 20 MB.");
@@ -55,7 +55,6 @@ export function ProductForm({ categories, suppliers, product }: { categories: Ch
       <label className="text-sm font-medium">IVA (%)<input name="vat_rate" type="number" min="0" max="100" step="0.01" defaultValue={product?.vat_rate ?? 23} required className="field" /></label>
       <label className="text-sm font-medium">Preço de venda com IVA (€)<input name="sale_price_gross" type="number" min="0" step="0.01" defaultValue={product?.sale_price_gross} required className="field" /></label>
       <label className="text-sm font-medium">Stock mínimo no armazém<input name="warehouse_minimum" type="number" min="0" step="1" defaultValue={product?.warehouse_minimum ?? 0} required className="field" /></label>
-      <label className="text-sm font-medium">Stock mínimo por máquina<input name="machine_minimum" type="number" min="0" step="1" defaultValue={product?.machine_minimum ?? 0} required className="field" /></label>
       <label className="text-sm font-medium sm:col-span-2">Descrição (opcional)<textarea name="description" rows={2} maxLength={1000} defaultValue={product?.description ?? ""} className="field h-auto py-3" /></label>
       {product && <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="active" defaultChecked={product.active} className="h-4 w-4 accent-[var(--brand)]" /> Produto ativo</label>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{error}</p>}

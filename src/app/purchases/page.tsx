@@ -1,31 +1,5 @@
 import { redirect } from "next/navigation";
-import { PhaseTwoNav } from "@/components/phase-two-nav";
-import { PurchaseForm } from "@/features/purchases/purchase-form";
-import { createClient } from "@/lib/postgres/server";
 
-export const dynamic = "force-dynamic";
-
-const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
-
-export default async function PurchasesPage() {
-  const store = await createClient();
-  if (!store) redirect("/login");
-  const { data: { user } } = await store.auth.getUser();
-  if (!user) redirect("/login");
-  const [{ data: profile }, { data: suppliers }, { data: products }, { data: purchases, error }] = await Promise.all([
-    store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    store.from("suppliers").select("id,name").eq("active", true).order("name"),
-    store.from("products").select("id,name,image_url,vat_rate,average_cost_ex_vat").eq("active", true).order("name"),
-    store.from("purchases").select("id,total_inc_vat,suppliers(name)").order("purchase_date", { ascending: false }).limit(50),
-  ]);
-  const isAdmin = profile?.role === "administrator";
-
-  return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
-    <header className="mb-6"><p className="text-sm font-semibold tracking-wide text-[var(--brand)]">VENDING MANAGER</p><h1 className="mt-1 text-2xl font-semibold">Compras</h1></header>
-    <PhaseTwoNav />
-    {isAdmin && <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Registar compra</h2><PurchaseForm suppliers={suppliers ?? []} products={products ?? []} /></section>}
-    <section className="mt-8"><h2 className="mb-3 text-lg font-semibold">Histórico recente</h2>
-      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar as compras. Confirme se as migrations foram aplicadas.</p> : purchases?.length ? <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white"><table className="w-full min-w-[480px] text-left text-sm"><thead className="border-b border-[var(--line)] bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Fornecedor</th><th className="px-4 py-3 text-right">Total com IVA</th></tr></thead><tbody>{purchases.map((purchase) => <tr key={purchase.id} className="border-b last:border-0"><td className="px-4 py-3">{purchase.suppliers?.[0]?.name ?? "—"}</td><td className="px-4 py-3 text-right font-medium">{euro.format(purchase.total_inc_vat)}</td></tr>)}</tbody></table></div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há compras registadas.</p>}
-    </section>
-  </main>;
+export default function PurchasesPage() {
+  redirect("/stock");
 }

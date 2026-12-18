@@ -15,7 +15,6 @@ type Product = {
   sale_price_gross: number;
   average_cost_ex_vat: number;
   warehouse_minimum: number;
-  machine_minimum: number;
   active: boolean;
   image_url?: string | null;
 };
