@@ -42,6 +42,7 @@ export async function createProduct(formData: FormData): Promise<string | null> 
     description: String(formData.get("description") ?? "").trim(),
     preferred_supplier_id: String(formData.get("preferred_supplier_id") ?? "") || null,
     average_cost_ex_vat: averageCost,
+    has_volta: formData.get("has_volta") === "on",
     vat_rate: vatRate,
     sale_price_gross: salePrice,
     warehouse_minimum: warehouseMinimum,
@@ -80,6 +81,7 @@ export async function updateProduct(productId: string, formData: FormData): Prom
     vat_rate: vatRate,
     sale_price_gross: salePrice,
     warehouse_minimum: warehouseMinimum,
+    ...(formData.has("has_volta") ? { has_volta: formData.get("has_volta") === "on" } : {}),
     active: formData.get("active") === "on",
   }).eq("id", productId).withImage(uploadedImage.image);
   if (error) return error.code === "23505" ? "Já existe outro produto com esse código." : `Não foi possível atualizar o produto. Detalhe: ${error.message}`;

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { Pool } from '@neondatabase/serverless';
 import { schemaSql } from './prepare-postgres-schema.mjs';
 
@@ -18,7 +19,21 @@ try {
     await client.query(schemaSql);
     console.log('Vending Manager schema initialized.');
   } else {
-    console.log('Vending Manager schema already initialized.');
+    const { rows: [{ present }] } = await client.query(`
+      select exists (
+        select 1 from pg_attribute
+        where attrelid = 'public.products'::regclass
+          and attname = 'has_volta' and not attisdropped
+      ) as present
+    `);
+    if (!present) {
+      await client.query("set local lock_timeout = '5s'");
+      const migration = new URL('../supabase/migrations/202612180001_product_volta.sql', import.meta.url);
+      await client.query(await readFile(migration, 'utf8'));
+      console.log('Vending Manager VOLTA column added.');
+    } else {
+      console.log('Vending Manager schema already initialized.');
+    }
   }
   await client.query('commit');
 } catch (error) {

@@ -1,25 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ProductForm } from "@/features/products/product-form";
+import { ProductForm, type ExistingProduct } from "@/features/products/product-form";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 
 type Choice = { id: string; name: string };
-type Product = {
-  id: string;
-  name: string;
-  category_id: string;
-  description: string;
-  preferred_supplier_id: string | null;
-  vat_rate: number;
-  sale_price_gross: number;
-  average_cost_ex_vat: number;
-  warehouse_minimum: number;
-  active: boolean;
-  image_url?: string | null;
-};
-
-export function ProductEditDialog({ categories, suppliers, product }: { categories: Choice[]; suppliers: Choice[]; product: Product }) {
+export function ProductEditDialog({ categories, suppliers, product }: { categories: Choice[]; suppliers: Choice[]; product: ExistingProduct }) {
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className="rounded-lg px-2 py-1 text-sm font-medium text-[var(--brand)] hover:bg-emerald-50">Editar</button>
