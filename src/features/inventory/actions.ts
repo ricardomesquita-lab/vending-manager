@@ -46,5 +46,6 @@ export async function approveInventoryCount(countId: string): Promise<string | n
   if (error) return "A correção não foi aplicada. O stock pode ter mudado desde a contagem; confirme os movimentos mais recentes.";
   revalidatePath("/inventory");
   revalidatePath("/stock");
+  revalidatePath("/replenishments");
   return null;
 }

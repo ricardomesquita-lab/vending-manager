@@ -38,6 +38,13 @@ try {
         console.log(`Vending Manager schema updated: ${column}.`);
       }
     }
+    const { rows: [{ present: clearsCountedSlots }] } = await client.query(
+      "select to_regprocedure('public.clear_counted_machine_slots()') is not null as present"
+    );
+    if (!clearsCountedSlots) {
+      const migration = new URL('../supabase/migrations/202612190004_clear_counted_machine_slots.sql', import.meta.url);
+      await client.query(await readFile(migration, 'utf8'));
+    }
     // These data corrections preserve existing slot IDs, stock, and assignments.
     for (const filename of [
       '202612190002_brown_machine_slot_28.sql',
