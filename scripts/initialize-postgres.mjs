@@ -45,10 +45,11 @@ try {
       const migration = new URL('../supabase/migrations/202612190004_clear_counted_machine_slots.sql', import.meta.url);
       await client.query(await readFile(migration, 'utf8'));
     }
-    // These data corrections preserve existing slot IDs, stock, and assignments.
+    // These idempotent data migrations preserve existing stock and assignments.
     for (const filename of [
       '202612190002_brown_machine_slot_28.sql',
       '202612190003_reactivate_brown_machine_slot_27.sql',
+      '202612190005_product_category_gomas.sql',
     ]) {
       const migration = new URL(`../supabase/migrations/${filename}`, import.meta.url);
       await client.query(await readFile(migration, 'utf8'));
