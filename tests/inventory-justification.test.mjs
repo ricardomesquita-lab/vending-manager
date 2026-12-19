@@ -14,11 +14,11 @@ const { outputText } = ts.transpileModule(source, {
 });
 const inventory = {};
 runInThisContext('(function(require,exports){' + outputText + '\n})')(
-  key => key.startsWith('@/') ? {} : require(key), inventory,
+  key => key === 'next/navigation' ? { useRouter: () => ({}) } : key.startsWith('@/') ? {} : require(key), inventory,
 );
 
 test('the inventory form starts with a required warehouse reason and exactly three choices', () => {
-  const html = renderToStaticMarkup(createElement(inventory.InventoryForm, { products: [], machines: [] }));
+  const html = renderToStaticMarkup(createElement(inventory.InventoryForm, { products: [], machines: [], isAdmin: true }));
   const select = html.match(/<select name="justification" required=""[^>]*>(.*?)<\/select>/)?.[1];
   assert.ok(select);
   assert.match(select, /^<option value="" disabled="" selected="">Escolher justificação<\/option>/);

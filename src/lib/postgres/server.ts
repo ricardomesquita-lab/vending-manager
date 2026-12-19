@@ -64,6 +64,17 @@ export async function createClient() {
   return {
     auth: { getUser: async () => ({ data: { user: { id: OWNER_ID } } }) },
     from: (table: string) => new ClientQuery(table),
+    async confirmInventoryCount(values: { scope: "warehouse" | "machine"; machineId: string | null; justification: string; lines: unknown[] }) {
+      try {
+        // Both existing functions run in one transaction, including all stock and history writes.
+        await execute(`select public.approve_inventory_count(
+          public.record_inventory_count($1::public.inventory_scope, $2::uuid, $3::text, $4::jsonb)
+        )`, [values.scope, values.machineId, values.justification, JSON.stringify(values.lines)]);
+        return { error: null };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
     async rpc(name: string, values: Record<string, unknown>) {
       try {
         const entries = Object.entries(values);

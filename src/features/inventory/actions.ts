@@ -16,15 +16,22 @@ export async function registerInventoryCount(formData: FormData): Promise<string
   try { lines = JSON.parse(String(formData.get("lines_json") ?? "")); }
   catch { return "A lista de contagens é inválida."; }
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 100) return "Adicione entre um e cem produtos ao inventário.";
-  const { error } = await store.rpc("record_inventory_count", {
-    p_scope: scope,
-    p_machine_id: scope === "machine" ? String(formData.get("machine_id") ?? "") : null,
-    p_justification: String(formData.get("justification") ?? "").trim(),
-    p_lines: lines,
-  });
+  const machineId = scope === "machine" ? String(formData.get("machine_id") ?? "") : null;
+  const justification = String(formData.get("justification") ?? "").trim();
+  const { error } = profile.role === "administrator"
+    ? await store.confirmInventoryCount({ scope, machineId, justification, lines })
+    : await store.rpc("record_inventory_count", {
+      p_scope: scope,
+      p_machine_id: machineId,
+      p_justification: justification,
+      p_lines: lines,
+    });
   if (error) return "O inventário não foi confirmado. Confirme o local, contagens e justificação.";
   revalidatePath("/inventory");
   revalidatePath("/stock");
+  revalidatePath("/replenishments");
+  revalidatePath("/sales");
+  revalidatePath("/dashboard");
   return null;
 }
 
