@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Maximize, Minimize } from "lucide-react";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { registerMachineSlotSale, replenishMachineSlot, saveMachineSlot } from "@/features/machines/actions";
 
@@ -45,6 +46,14 @@ export function MachineSlotMap({
   saleDate?: string;
 }) {
   const router = useRouter();
+  const [fullscreen, setFullscreen] = useState<"native" | "dialog" | null>(null);
+  const surfaceRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
+  const salePanelRef = useRef<HTMLDivElement>(null);
+  const restoreFocus = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState("1");
   const [capacity, setCapacity] = useState("10");
@@ -56,6 +65,48 @@ export function MachineSlotMap({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, startTransition] = useTransition();
+  useEffect(() => {
+    function syncFullscreen() {
+      if (document.fullscreenElement === surfaceRef.current) setFullscreen("native");
+      else setFullscreen((current) => current === "native" ? null : current);
+    }
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (fullscreen === "dialog" && dialogRef.current && !dialogRef.current.open) {
+      dialogRef.current.showModal();
+    }
+    if (fullscreen) closeButtonRef.current?.focus({ preventScroll: true });
+    else if (restoreFocus.current) {
+      openButtonRef.current?.focus({ preventScroll: true });
+      restoreFocus.current = false;
+    }
+  }, [fullscreen]);
+
+  async function enterFullscreen() {
+    restoreFocus.current = true;
+    const surface = surfaceRef.current;
+    try {
+      if (surface?.requestFullscreen && document.fullscreenEnabled) {
+        await surface.requestFullscreen();
+        return;
+      }
+    } catch {
+      // Some mobile browsers and embedded app windows disallow browser fullscreen.
+    }
+    setFullscreen("dialog");
+  }
+
+  function exitFullscreen() {
+    if (fullscreen === "native") {
+      void document.exitFullscreen().catch(() => undefined);
+    } else {
+      dialogRef.current?.close();
+    }
+  }
+
   const slotsWithProducts = useMemo(() => slots.map((slot) => {
     const fallbackProduct = products.find((product) => product.id === slot.product_id) ?? null;
     const linkedProduct = slot.product;
@@ -86,7 +137,7 @@ export function MachineSlotMap({
         const result = await action(formData);
         if (result) setError(result);
         else if (mode === "sale") { setBasket([]); setNotice(success); router.refresh(); }
-        else { setNotice(success); window.location.reload(); }
+        else { setNotice(success); if (fullscreen) router.refresh(); else window.location.reload(); }
       } catch { setError("Não foi possível guardar a operação. Verifique a ligação e tente novamente."); }
     })(); });
   }
@@ -116,6 +167,24 @@ export function MachineSlotMap({
       return current.map((line) => line.slot_id === slot.id ? { ...line, quantity: line.quantity + 1 } : line);
     });
     setNotice(`Posição ${slot.selection_code}: ${soldSoFar + 1} unidade(s) para validar.`);
+  }
+
+  function tapSlot(slot: (typeof slotsWithProducts)[number] | null, tapTime: number) {
+    if (!slot) return;
+    if (mode === "sale") {
+      addSaleTap(slot, tapTime);
+      return;
+    }
+    setSelectedId(slot.id);
+    setProductId(slot.product_id ?? "");
+    setSlotCode(slot.selection_code);
+    setCapacity(String(slot.capacity));
+    setQuantity("1");
+    setError("");
+    setNotice("");
+    if (fullscreen && window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ block: "start" }));
+    }
   }
 
   function finishSale() {
@@ -159,10 +228,20 @@ export function MachineSlotMap({
       ? "border-[#743b40] bg-[#9b5b52]"
       : "border-violet-200 bg-violet-100";
 
-  return <section className="space-y-4">
-    <div className="grid items-start gap-4">
-      <div className={`mx-auto w-full max-w-[660px] space-y-3 rounded-2xl border p-3 sm:p-5 ${machineBackground}`}>
-        <div className="rounded-xl bg-slate-800 px-4 py-3 text-center text-lg font-semibold tracking-wide text-white sm:text-xl">MÁQUINA {machineCode === "M1" ? "CAFÉ" : machineCode === "M3" ? "PRETA" : "CASTANHA"}</div>
+  const machineName = machineCode === "M1" ? "Máquina Café" : machineCode === "M3" ? "Máquina Preta" : "Máquina Castanha";
+
+  const view = <section ref={surfaceRef} className={fullscreen ? "h-full overflow-y-auto overscroll-contain bg-slate-50 text-slate-900" : "space-y-4"}>
+    {fullscreen && <header className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
+      <h3 className="text-base font-semibold sm:text-lg">{machineName}</h3>
+      <div className="flex flex-wrap gap-2">
+        {mode === "sale" && basket.length > 0 && <button type="button" onClick={() => salePanelRef.current?.scrollIntoView({ block: "start" })} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100 lg:hidden">Ver vendas</button>}
+        {mode === "replenishment" && selected && <button type="button" onClick={() => surfaceRef.current?.scrollTo({ top: 0 })} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100 lg:hidden">Prateleiras</button>}
+        <button ref={closeButtonRef} type="button" onClick={exitFullscreen} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100"><Minimize size={16} aria-hidden="true" /> Sair do ecrã inteiro</button>
+      </div>
+    </header>}
+    <div className={fullscreen ? "mx-auto grid max-w-7xl items-start gap-4 p-2 sm:p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]" : "grid items-start gap-4"}>
+      <div className={`mx-auto w-full space-y-3 rounded-2xl border ${fullscreen ? "p-2 sm:p-4" : "max-w-[660px] p-3 sm:p-5"} ${machineBackground}`}>
+        {!fullscreen && <button ref={openButtonRef} type="button" onClick={enterFullscreen} aria-label={`Abrir ${machineName} em ecrã inteiro`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-3 text-center text-lg font-semibold uppercase tracking-wide text-white hover:bg-slate-700 sm:text-xl">{machineName}<Maximize size={17} aria-hidden="true" className="shrink-0" /></button>}
         {shelfRows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border-2 border-slate-300 bg-white p-2">
           <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Prateleira {rowIndex + 1}</p>
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
@@ -176,7 +255,7 @@ export function MachineSlotMap({
           return <button
             key={slot?.id ?? `${rowIndex}-${code}`}
             type="button"
-            onClick={(event) => { if (!slot) return; if (mode === "sale") { addSaleTap(slot, event.timeStamp); return; } setSelectedId(slot.id); setProductId(slot.product_id ?? ""); setSlotCode(slot.selection_code); setCapacity(String(slot.capacity)); setQuantity("1"); setError(""); setNotice(""); }}
+            onClick={(event) => tapSlot(slot, event.timeStamp)}
             disabled={!slot || (mode === "sale" && (!slot.active || !slot.product?.image_url))}
             aria-label={`Posição ${code}${slot?.product ? `, ${slot.product.name}, ${slot.quantity} unidades` : ", sem produto associado"}`}
             title={`${code}${slot?.product ? ` · ${slot.product.name} · ${slot.quantity} un.` : " · por configurar"}`}
@@ -187,14 +266,15 @@ export function MachineSlotMap({
         </div>)}
         <div className="rounded-lg bg-slate-800 px-4 py-3 text-center text-xs font-semibold text-white">RECOLHA DO PRODUTO</div>
       </div>
+      <div className="min-w-0 space-y-4">
       {extraSlots.length > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Há posições antigas fora desta numeração ({extraSlots.map((slot) => slot.selection_code).join(", ")}). Foram mantidas para não perder stock ou histórico.</p>}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={fullscreen ? "grid grid-cols-2 gap-3" : "grid gap-3 sm:grid-cols-3"}>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Posições configuradas</p><p className="mt-1 text-xl font-semibold">{configured} <span className="text-sm font-normal text-[var(--muted)]">/ {positionCount}</span></p></article>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Unidades na máquina</p><p className="mt-1 text-xl font-semibold">{totalQuantity}</p></article>
-        <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Um toque soma 1. Toque duas vezes rapidamente para reduzir o total em 1. Valide quando quiser." : "Toque numa posição para ver ou atualizar."}</p></article>
+        <article className={`${fullscreen ? "col-span-2" : ""} rounded-xl border border-[var(--line)] bg-white p-4`}><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Um toque soma 1. Toque duas vezes rapidamente para reduzir o total em 1. Valide quando quiser." : "Toque numa posição para ver ou atualizar."}</p></article>
       </div>
 
-      {mode === "replenishment" && <aside className="space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
+      {mode === "replenishment" && <aside ref={detailsRef} className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
         {!selected ? <div><h3 className="font-semibold">Escolha uma posição</h3><p className="mt-2 text-sm text-[var(--muted)]">Toque numa posição do esquema para ver o produto e atualizar o stock.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">Verde: stock disponível</span><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">Amarelo: pouco stock</span><span className="rounded-full bg-slate-200 px-2.5 py-1 text-slate-800">Cinzento: sem produto ou sem stock</span></div>{!slotsWithProducts.length && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">As posições ainda não foram criadas. Aplique a migration de posições da máquina.</p>}</div> : <>
           <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">Posição {selected.selection_code}</p><h3 className="mt-1 flex items-center gap-2 text-lg font-semibold"><ProductThumbnail imageUrl={selected.product?.image_url} name={selected.product?.name ?? "Produto"} size="sm" />{selected.product?.name ?? "Sem produto associado"}</h3></div><button type="button" onClick={() => setSelectedId(null)} aria-label="Fechar posição" className="rounded-lg border border-[var(--line)] px-3 py-1 text-sm">Fechar</button></div>
           {isAdmin && mode === "replenishment" && assignmentPreview && <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><ProductThumbnail imageUrl={assignmentPreview.image_url} name={assignmentPreview.name} size="sm" /><span className="text-sm font-medium">{assignmentPreview.name}</span></div>}
@@ -220,14 +300,19 @@ export function MachineSlotMap({
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {notice && !pending && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       </aside>}
-    </div>
 
-    {mode === "sale" && <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-white p-5">
+    {mode === "sale" && <div ref={salePanelRef} className="scroll-mt-24 space-y-3 rounded-2xl border border-[var(--line)] bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Vendas por validar</h3><p className="text-sm text-[var(--muted)]">Um toque soma uma unidade; dois toques rápidos reduzem o total em uma. Podes validar em qualquer momento.</p></div><label className="text-sm font-medium">Data<input type="date" value={saleDay} onChange={(event) => setSaleDay(event.target.value)} className="field" /></label></div>
       {basket.length ? <ul className="space-y-2">{basket.map((line) => <li key={line.slot_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3"><span className="flex items-center gap-2 text-sm"><ProductThumbnail imageUrl={line.image_url} name={line.name} size="xs" /><span><strong>{line.selection_code}</strong> · {line.name} · {line.quantity} un.</span></span><strong className="text-sm">{euro.format(line.unit_price * line.quantity)}</strong></li>)}</ul> : <p className="rounded-xl bg-slate-50 p-4 text-sm text-[var(--muted)]">Ainda não registaste nenhuma venda. Toca na fotografia do produto na posição correspondente.</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && !pending && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3"><p className="text-sm">Total estimado <strong className="ml-2 text-lg">{euro.format(basket.reduce((sum, line) => sum + line.unit_price * line.quantity, 0))}</strong></p><button type="button" disabled={pending || basket.length === 0} onClick={finishSale} className="rounded-xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A registar…" : "Validar vendas"}</button></div>
     </div>}
+      </div>
+    </div>
   </section>;
+
+  if (fullscreen !== "dialog") return view;
+
+  return <dialog ref={dialogRef} aria-label={machineName} onClose={() => setFullscreen(null)} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden p-0">{view}</dialog>;
 }
