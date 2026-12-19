@@ -97,13 +97,33 @@ export async function updateProduct(productId: string, formData: FormData): Prom
     ...(averageCost === null ? {} : { average_cost_ex_vat: averageCost }),
     ...(formData.has("has_volta") ? { has_volta: formData.get("has_volta") === "on" } : {}),
     active: formData.get("active") === "on",
-  }).eq("id", productId).withImage(uploadedImage.image);
+  }).eq("id", productId).isNull("removed_at").withImage(uploadedImage.image);
   if (error) return error.code === "23505" ? "Já existe outro produto com esse código." : `Não foi possível atualizar o produto. Detalhe: ${error.message}`;
   revalidatePath("/products");
   revalidatePath("/purchases");
   revalidatePath("/stock");
   revalidatePath("/sales");
   revalidatePath("/replenishments");
+  return null;
+}
+
+export async function setProductRemoved(productId: string, remove: boolean): Promise<string | null> {
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { data: { user } } = await store.auth.getUser();
+  if (!user) return "Inicie sessão para continuar.";
+  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (profile?.role !== "administrator") return "Só um administrador pode eliminar ou restaurar produtos.";
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(productId) || typeof remove !== "boolean") {
+    return "Produto inválido.";
+  }
+
+  const { data, error } = await store.rpc("set_product_removed", { p_product_id: productId, p_remove: remove });
+  if (error) return remove ? "Não foi possível eliminar o produto." : "Não foi possível restaurar o produto.";
+  if (data === "stock") return "Ainda há stock deste produto. Retire o stock do armazém e das máquinas antes de o eliminar.";
+  if (data === "slot") return "Retire este produto das posições das máquinas antes de o eliminar.";
+  if (data !== "ok") return "Não foi possível encontrar o produto.";
+  for (const path of ["/products", "/dashboard", "/stock", "/replenishments", "/sales", "/reports"]) revalidatePath(path);
   return null;
 }
 

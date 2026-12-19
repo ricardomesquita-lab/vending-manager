@@ -20,7 +20,7 @@ export default async function ReportsPage({searchParams}:{searchParams:Promise<{
   sb.from("sales").select("id,sale_date,machine_id,status,total_ex_vat,total_vat,total_inc_vat,total_cost_ex_vat,gross_margin,machines(name)").gte("sale_date",from).lte("sale_date",to).order("sale_date").limit(5000),
   sb.from("expenses").select("expense_date,category,amount_ex_vat,amount_vat,amount_inc_vat,machine_id,machines(name)").gte("expense_date",from).lte("expense_date",to).limit(5000),
   sb.from("sale_lines").select("sale_id,product_id,quantity,line_total_ex_vat,line_vat,line_total_inc_vat,line_cost_ex_vat,line_margin,products(name,image_url),sales!inner(sale_date,status)").gte("sales.sale_date",from).lte("sales.sale_date",to).eq("sales.status","confirmed").limit(10000),
-  sb.from("products").select("id,name,average_cost_ex_vat,warehouse_minimum"),
+  sb.from("products").select("id,name,average_cost_ex_vat,warehouse_minimum,removed_at"),
   sb.from("warehouse_stock").select("product_id,quantity"),sb.from("machine_stock").select("product_id,quantity,machine_id"),
   sb.from("machines").select("id,name").order("name")
  ]);
@@ -29,7 +29,7 @@ export default async function ReportsPage({searchParams}:{searchParams:Promise<{
  const byMachine=new Map<string,{gross:number;ex:number;vat:number;cost:number;name:string}>();for(const s of confirmed){const id=s.machine_id,d=byMachine.get(id)??{gross:0,ex:0,vat:0,cost:0,name:s.machines?.name??"Máquina"};d.gross+=n(s.total_inc_vat);d.ex+=n(s.total_ex_vat);d.vat+=n(s.total_vat);d.cost+=n(s.total_cost_ex_vat);byMachine.set(id,d);}
  const byProduct=new Map<string,{qty:number;ex:number;vat:number;cost:number;margin:number;name:string;image_url?:string|null}>();for(const l of (lines??[]) as unknown as Line[]){const d=byProduct.get(l.product_id)??{qty:0,ex:0,vat:0,cost:0,margin:0,name:l.products?.name??"Produto",image_url:l.products?.image_url};d.qty+=n(l.quantity);d.ex+=n(l.line_total_ex_vat);d.vat+=n(l.line_vat);d.cost+=n(l.line_cost_ex_vat);d.margin+=n(l.line_margin);byProduct.set(l.product_id,d);}
  const byCat=new Map<string,number>();for(const e of exp??[])byCat.set(e.category,(byCat.get(e.category)??0)+n(e.amount_ex_vat));
- const wQty=new Map((warehouse??[]).map(x=>[x.product_id,n(x.quantity)]));let warehouseValue=0,machineValue=0,warehouseLow=0;for(const p of products??[]){const qty=wQty.get(p.id)??0;warehouseValue+=qty*n(p.average_cost_ex_vat);if(qty<=n(p.warehouse_minimum))warehouseLow++;for(const m of machineStock??[]){if(m.product_id===p.id){machineValue+=n(m.quantity)*n(p.average_cost_ex_vat);}}}
+ const wQty=new Map((warehouse??[]).map(x=>[x.product_id,n(x.quantity)]));let warehouseValue=0,machineValue=0,warehouseLow=0;for(const p of products??[]){const qty=wQty.get(p.id)??0;warehouseValue+=qty*n(p.average_cost_ex_vat);if(!p.removed_at && qty<=n(p.warehouse_minimum))warehouseLow++;for(const m of machineStock??[]){if(m.product_id===p.id){machineValue+=n(m.quantity)*n(p.average_cost_ex_vat);}}}
  const tableRows:(string|number|null)[][]=[];
  for(const [d,v] of daily)tableRows.push(["Diário",d,v.count,v.ex,v.vat,v.cost,v.ex-v.cost,0]);
  for(const v of byMachine.values())tableRows.push(["Máquina",v.name,"",v.ex,v.vat,v.cost,v.ex-v.cost,0]);

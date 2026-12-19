@@ -14,15 +14,18 @@ export default async function StockPage() {
   if (!store) redirect("/login");
   const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
-  const [{ data: profile }, { data: warehouse, error: warehouseError }, { data: machineStock, error: machineError }, { data: movements, error: movementsError }, { data: products }, { data: machines }, { data: counts, error: countsError }] = await Promise.all([
+  const [{ data: profile }, { data: warehouseRows, error: warehouseError }, { data: machineRows, error: machineError }, { data: movements, error: movementsError }, { data: products }, { data: machines }, { data: counts, error: countsError }] = await Promise.all([
     store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    store.from("warehouse_stock").select("product_id,quantity,products(name,image_url,warehouse_minimum,average_cost_ex_vat)").order("product_id"),
-    store.from("machine_stock").select("machine_id,product_id,quantity,machines(name,code),products(name,image_url,average_cost_ex_vat)").order("machine_id"),
+    store.from("warehouse_stock").select("product_id,quantity,products(name,image_url,warehouse_minimum,average_cost_ex_vat,removed_at)").order("product_id"),
+    store.from("machine_stock").select("machine_id,product_id,quantity,machines(name,code),products(name,image_url,average_cost_ex_vat,removed_at)").order("machine_id"),
     store.from("stock_movements").select("id,movement_type,location,quantity_delta,created_at,created_by,reason,products(name,image_url),machines(name)").order("created_at", { ascending: false }).limit(50),
     store.from("products").select("id,name,image_url").eq("active", true).order("name"),
     store.from("machines").select("id,name,code").eq("status", "active").order("name"),
     store.from("inventory_counts").select("id,scope,status,machine_id,justification,created_at,machines(name,code),profiles(full_name),inventory_count_lines(product_id,quantity_before,quantity_counted,quantity_difference,products(name,image_url))").order("created_at", { ascending: false }).limit(30),
   ]);
+  // Hide old empty stock rows, but never hide a positive physical quantity.
+  const warehouse = (warehouseRows ?? []).filter(row => row.quantity > 0 || !row.products?.[0]?.removed_at);
+  const machineStock = (machineRows ?? []).filter(row => row.quantity > 0 || !row.products?.[0]?.removed_at);
   const error = warehouseError || machineError || movementsError;
   const warehouseValue = (warehouse ?? []).reduce((sum, row) => sum + row.quantity * Number(row.products?.[0]?.average_cost_ex_vat ?? 0), 0);
   const machineValue = (machineStock ?? []).reduce((sum, row) => sum + row.quantity * Number(row.products?.[0]?.average_cost_ex_vat ?? 0), 0);

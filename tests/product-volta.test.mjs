@@ -65,6 +65,7 @@ test('create and edit persist the selection, without folding the deposit into pr
   const query = {
     select() { return this; },
     eq() { return this; },
+    isNull() { return this; },
     maybeSingle: async () => ({ data: { role: 'administrator' } }),
     insert(data) { writes.push(data); return this; },
     update(data) { writes.push(data); return this; },
@@ -113,7 +114,8 @@ test('new and existing installations use the same additive default-off migration
   const pattern = /alter table public\.products\s+add column if not exists has_volta boolean not null default false/;
   assert.match(schemaSql, pattern);
   const upgrade = await readFile(new URL('../scripts/initialize-postgres.mjs', import.meta.url), 'utf8');
-  assert.match(upgrade, /if \(!present\)[\s\S]*202612180001_product_volta\.sql/);
+  assert.match(upgrade, /\['has_volta', '202612180001_product_volta\.sql'\]/);
+  assert.match(upgrade, /if \(!present\)[\s\S]*client\.query\(await readFile/);
 });
 
 test('Duplicar opens a new product form prefilled with the original settings, without the original photo', async () => {
@@ -126,6 +128,7 @@ test('Duplicar opens a new product form prefilled with the original settings, wi
   });
   const dialogs = {
     '@/features/products/product-form': { ProductForm },
+    '@/features/products/product-removal-control': { ProductRemovalControl: () => createElement('button', null, 'Eliminar produto') },
     '@/components/product-thumbnail': { ProductThumbnail: mockThumbnail },
   };
   const display = async mode => {
@@ -153,8 +156,8 @@ test('Duplicar opens a new product form prefilled with the original settings, wi
   assert.match(form, /Garrafa 330 ml/);
   assert.match(form, /name="active"\/>/);
   assert.match(form, /Criar produto duplicado/);
-  assert.doesNotMatch(form, /product-images\/original|Guardar alterações/);
-  assert.match(await display('edit'), /Guardar alterações/);
+  assert.doesNotMatch(form, /product-images\/original|Guardar alterações|Eliminar produto/);
+  assert.match(await display('edit'), /Guardar alterações[\s\S]*Eliminar produto/);
 });
 
 test('saving a variant creates a separate code and does not carry over stock, identity or image', async () => {
@@ -162,6 +165,7 @@ test('saving a variant creates a separate code and does not carry over stock, id
   const query = {
     select() { return this; },
     eq() { return this; },
+    isNull() { return this; },
     maybeSingle: async () => ({ data: { role: 'administrator' } }),
     insert(data) { writes.push(data); return this; },
     withImage: async () => ({ error: null }),

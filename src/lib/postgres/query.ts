@@ -63,6 +63,7 @@ export class SqlQuery {
 
   select(fields: string) { this.fields = fields; return this; }
   eq(column: string, value: Value) { return this.filter(column, '=', value); }
+  isNull(column: string) { return this.filter(column, 'is null', null); }
   gt(column: string, value: Value) { return this.filter(column, '>', value); }
   gte(column: string, value: Value) { return this.filter(column, '>=', value); }
   lte(column: string, value: Value) { return this.filter(column, '<=', value); }
@@ -88,7 +89,7 @@ export class SqlQuery {
     const bind = (value: Value) => `$${parameters.push(value)}`;
     const table = `public.${identifier(this.table)}`;
     const apply = (alias: string, column: string, condition: Condition) =>
-      `${alias}.${identifier(column)} ${condition.operator} ${bind(condition.value)}`;
+      `${alias}.${identifier(column)} ${condition.operator}${condition.operator === 'is null' ? '' : ' ' + bind(condition.value)}`;
     const conditions = this.conditions.map((condition) => {
       const [relation, column] = condition.column.split('.');
       if (!column) return apply('source', relation, condition);

@@ -19,20 +19,24 @@ try {
     await client.query(schemaSql);
     console.log('Vending Manager schema initialized.');
   } else {
-    const { rows: [{ present }] } = await client.query(`
-      select exists (
-        select 1 from pg_attribute
-        where attrelid = 'public.products'::regclass
-          and attname = 'has_volta' and not attisdropped
-      ) as present
-    `);
-    if (!present) {
-      await client.query("set local lock_timeout = '5s'");
-      const migration = new URL('../supabase/migrations/202612180001_product_volta.sql', import.meta.url);
-      await client.query(await readFile(migration, 'utf8'));
-      console.log('Vending Manager VOLTA column added.');
-    } else {
-      console.log('Vending Manager schema already initialized.');
+    const pending = [
+      ['has_volta', '202612180001_product_volta.sql'],
+      ['removed_at', '202612190001_product_removal.sql'],
+    ];
+    await client.query("set local lock_timeout = '5s'");
+    for (const [column, filename] of pending) {
+      const { rows: [{ present }] } = await client.query(`
+        select exists (
+          select 1 from pg_attribute
+          where attrelid = 'public.products'::regclass
+            and attname = $1 and not attisdropped
+        ) as present
+      `, [column]);
+      if (!present) {
+        const migration = new URL(`../supabase/migrations/${filename}`, import.meta.url);
+        await client.query(await readFile(migration, 'utf8'));
+        console.log(`Vending Manager schema updated: ${column}.`);
+      }
     }
   }
   await client.query('commit');

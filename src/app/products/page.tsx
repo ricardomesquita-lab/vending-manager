@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { ProductForm } from "@/features/products/product-form";
+import { ProductRemovalControl } from "@/features/products/product-removal-control";
 import { ProductEditDialog } from "@/features/products/product-edit-dialog";
 import { MachinePriceForm } from "@/features/products/machine-price-form";
 import { ProductThumbnail } from "@/components/product-thumbnail";
@@ -20,21 +21,32 @@ export default async function ProductsPage() {
     store.from("product_categories").select("id,name").eq("active", true).order("name"),
     store.from("suppliers").select("id,name").eq("active", true).order("name"),
     store.from("machines").select("id,name").eq("status", "active").order("name"),
-    store.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").order("created_at", { ascending: false }),
+    store.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").isNull("products.removed_at").order("created_at", { ascending: false }),
     store.from("product_price_history").select("id,sale_price_gross,changed_at,machines(name),products(name,image_url)").order("changed_at", { ascending: false }).limit(50),
-    store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,has_volta,warehouse_minimum,active,product_categories(name)").order("name"),
+    store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,has_volta,warehouse_minimum,active,removed_at,product_categories(name)").order("name"),
   ]);
   const isAdmin = profile?.role === "administrator";
-  const activeProducts = (products ?? []).filter((product) => product.active).map(({ id, name, image_url }) => ({ id, name, image_url }));
+  const catalogue = (products ?? []).filter(product => !product.removed_at);
+  const removed = (products ?? []).filter(product => product.removed_at);
+  const activeProducts = catalogue.filter((product) => product.active).map(({ id, name, image_url }) => ({ id, name, image_url }));
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
     <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Produtos</h1></header>
     <PhaseTwoNav />
     {isAdmin && <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Novo produto</h2>{categories?.length ? <ProductForm categories={categories} suppliers={suppliers ?? []} /> : <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Execute a migration da Fase 2 para criar as categorias iniciais.</p>}</section>}
     <section className="mt-8">
-      <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Catálogo</h2><span className="text-sm text-[var(--muted)]">{products?.length ?? 0} produtos</span></div>
-      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar os produtos. Confirme se as migrations foram aplicadas.</p> : products?.length ? <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white"><table className="w-full min-w-[780px] text-left text-sm"><thead className="border-b border-[var(--line)] bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Produto</th><th className="px-4 py-3">Categoria</th><th className="px-4 py-3">Custo s/ IVA</th><th className="px-4 py-3">Preço c/ IVA</th><th className="px-4 py-3">IVA</th><th className="px-4 py-3">Estado</th>{isAdmin && <th className="px-4 py-3">Ação</th>}</tr></thead><tbody>{products.map((product) => <tr key={product.id} className="border-b last:border-0"><td className="px-4 py-3"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product.image_url} name={product.name} size="sm" /><span className="font-medium">{product.name}</span></span></td><td className="px-4 py-3">{product.product_categories?.[0]?.name ?? "—"}</td><td className="px-4 py-3">{purchaseCost.format(Number(product.average_cost_ex_vat))}{product.has_volta && <span className="mt-1 block whitespace-nowrap text-xs text-[var(--brand)]">{purchaseCost.format(purchaseCostWithVolta(product.average_cost_ex_vat, true))} com VOLTA (+{purchaseCost.format(VOLTA_DEPOSIT)})</span>}</td><td className="px-4 py-3 font-medium">{euro.format(product.sale_price_gross)}</td><td className="px-4 py-3">{product.vat_rate}%</td><td className="px-4 py-3">{product.active ? "Ativo" : "Inativo"}</td>{isAdmin && <td className="px-4 py-3"><ProductEditDialog categories={categories ?? []} suppliers={suppliers ?? []} product={product} /></td>}</tr>)}</tbody></table></div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há produtos. Crie o primeiro produto para começar a gerir compras e stock.</p>}
+      <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Catálogo</h2><span className="text-sm text-[var(--muted)]">{catalogue.length} produtos</span></div>
+      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar os produtos. Confirme se as migrations foram aplicadas.</p> : catalogue.length ? <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white"><table className="w-full min-w-[780px] text-left text-sm"><thead className="border-b border-[var(--line)] bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Produto</th><th className="px-4 py-3">Categoria</th><th className="px-4 py-3">Custo s/ IVA</th><th className="px-4 py-3">Preço c/ IVA</th><th className="px-4 py-3">IVA</th><th className="px-4 py-3">Estado</th>{isAdmin && <th className="px-4 py-3">Ação</th>}</tr></thead><tbody>{catalogue.map((product) => <tr key={product.id} className="border-b last:border-0"><td className="px-4 py-3"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product.image_url} name={product.name} size="sm" /><span className="font-medium">{product.name}</span></span></td><td className="px-4 py-3">{product.product_categories?.[0]?.name ?? "—"}</td><td className="px-4 py-3">{purchaseCost.format(Number(product.average_cost_ex_vat))}{product.has_volta && <span className="mt-1 block whitespace-nowrap text-xs text-[var(--brand)]">{purchaseCost.format(purchaseCostWithVolta(product.average_cost_ex_vat, true))} com VOLTA (+{purchaseCost.format(VOLTA_DEPOSIT)})</span>}</td><td className="px-4 py-3 font-medium">{euro.format(product.sale_price_gross)}</td><td className="px-4 py-3">{product.vat_rate}%</td><td className="px-4 py-3">{product.active ? "Ativo" : "Inativo"}</td>{isAdmin && <td className="px-4 py-3"><ProductEditDialog categories={categories ?? []} suppliers={suppliers ?? []} product={product} /></td>}</tr>)}</tbody></table></div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há produtos. Crie o primeiro produto para começar a gerir compras e stock.</p>}
     </section>
+    {isAdmin && removed.length > 0 && <details className="mt-8 rounded-2xl border border-[var(--line)] bg-white p-4">
+      <summary className="cursor-pointer font-semibold">Produtos eliminados ({removed.length})</summary>
+      <p className="mt-2 text-sm text-[var(--muted)]">O histórico mantém-se. Ao restaurar, a ficha volta ao catálogo como inativa.</p>
+      <ul className="mt-3 divide-y divide-[var(--line)]">
+        {removed.map(product => <li key={product.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          <span>{product.name}</span><ProductRemovalControl id={product.id} name={product.name} restore />
+        </li>)}
+      </ul>
+    </details>}
     <section className="mt-8">
       <h2 className="mb-3 text-lg font-semibold">Preços por máquina</h2>
       {isAdmin && <div className="mb-4"><MachinePriceForm machines={machines ?? []} products={activeProducts} /></div>}
