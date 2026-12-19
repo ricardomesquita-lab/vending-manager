@@ -17,3 +17,12 @@ test('existing installations also receive the brown machine slot migration', () 
   assert.match(sql, /select id, '28'\s+from public\.machines\s+where code = 'M2'/i);
   assert.match(sql, /on conflict \(machine_id, selection_code\) do nothing/i);
 });
+
+test('position 27 is reactivated in the existing brown machine without overwriting slot data', () => {
+  const name = '202612190003_reactivate_brown_machine_slot_27.sql';
+  const initializer = readFileSync(new URL('../scripts/initialize-postgres.mjs', import.meta.url), 'utf8');
+  assert.ok(initializer.includes(name));
+  const sql = readFileSync(new URL(`../supabase/migrations/${name}`, import.meta.url), 'utf8');
+  assert.match(sql, /select id, '27', true\s+from public\.machines\s+where code = 'M2'/i);
+  assert.match(sql, /on conflict \(machine_id, selection_code\) do update\s+set active = excluded\.active, updated_at = now\(\)\s+where not slot\.active;/i);
+});
