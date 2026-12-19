@@ -38,6 +38,9 @@ try {
         console.log(`Vending Manager schema updated: ${column}.`);
       }
     }
+    // This data correction is safe to retry; an existing slot is never overwritten.
+    const slotMigration = new URL('../supabase/migrations/202612190002_brown_machine_slot_28.sql', import.meta.url);
+    await client.query(await readFile(slotMigration, 'utf8'));
   }
   await client.query('commit');
 } catch (error) {
