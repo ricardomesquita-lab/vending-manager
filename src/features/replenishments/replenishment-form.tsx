@@ -7,7 +7,7 @@ import { machinePanelClasses, machinePanelHeadingClasses } from "@/features/mach
 
 type Machine = { id: string; name: string; code: string };
 
-export function ReplenishmentForm({ machines, slotProducts, slots, isAdmin }: { machines: Machine[]; slotProducts: SlotProduct[]; slots: MachineSlot[]; isAdmin: boolean }) {
+export function ReplenishmentForm({ machines, slotProducts, slots, isAdmin, stockUnavailable }: { machines: Machine[]; slotProducts: SlotProduct[]; slots: MachineSlot[]; isAdmin: boolean; stockUnavailable?: boolean }) {
   const [mode, setMode] = useState<"replenishment" | "sale">("replenishment");
   const supportedCodes = new Set(["M1", "M2", "M3"]);
   const supportedMachines = machines.filter((machine) => supportedCodes.has(machine.code));
@@ -22,7 +22,7 @@ export function ReplenishmentForm({ machines, slotProducts, slots, isAdmin }: { 
     <div className="grid items-start gap-4 xl:grid-cols-3">
       {supportedMachines.map((machine) => <article key={machine.id} className={`min-w-0 rounded-2xl border p-3 sm:p-4 ${machinePanelClasses(machine.code)}`}>
         <h3 className={`mb-3 px-1 text-base font-semibold ${machinePanelHeadingClasses(machine.code)}`}>{machine.name}</h3>
-        <MachineSlotMap machineId={machine.id} machineCode={machine.code} slots={slots.filter((slot) => slot.machine_id === machine.id)} products={slotProducts} mode={mode} isAdmin={isAdmin} />
+        <MachineSlotMap machineId={machine.id} machineCode={machine.code} slots={slots.filter((slot) => slot.machine_id === machine.id)} products={slotProducts} mode={mode} isAdmin={isAdmin} stockUnavailable={stockUnavailable} />
         <details className="mt-4 rounded-xl border border-[var(--line)] bg-white p-3">
           <summary className="cursor-pointer text-sm font-semibold">Registar dinheiro da máquina</summary>
           <div className="mt-3"><CashOperationForm machine={machine} defaultType="withdrawal" /></div>

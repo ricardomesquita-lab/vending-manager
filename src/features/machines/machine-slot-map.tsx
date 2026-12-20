@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize, Minimize } from "lucide-react";
+import { DirectStockEditor } from "@/features/inventory/direct-stock-editor";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { registerMachineSlotSale, replenishMachineSlot, saveMachineSlot } from "@/features/machines/actions";
 
@@ -16,6 +17,7 @@ export type MachineSlot = {
   active: boolean;
   product: { id: string; name: string; sale_price_gross: number; active: boolean; image_url?: string | null } | null;
   price: number | null;
+  warehouse_quantity?: number;
 };
 export type SlotProduct = { id: string; name: string; sale_price_gross: number; active: boolean; image_url?: string | null; warehouse_quantity?: number };
 type Mode = "sale" | "replenishment";
@@ -37,6 +39,7 @@ export function MachineSlotMap({
   mode,
   isAdmin = false,
   saleDate,
+  stockUnavailable = false,
 }: {
   machineId: string;
   machineCode: string;
@@ -45,6 +48,7 @@ export function MachineSlotMap({
   mode: Mode;
   isAdmin?: boolean;
   saleDate?: string;
+  stockUnavailable?: boolean;
 }) {
   const router = useRouter();
   const [fullscreen, setFullscreen] = useState<"native" | "dialog" | null>(null);
@@ -157,7 +161,7 @@ export function MachineSlotMap({
     }
     lastSaleTap.current = { slotId: slot.id, time: tapTime };
     const soldSoFar = currentLine?.quantity ?? 0;
-    const warehouseQuantity = products.find((item) => item.id === slot.product_id)?.warehouse_quantity ?? 0;
+    const warehouseQuantity = slot.warehouse_quantity ?? products.find((item) => item.id === slot.product_id)?.warehouse_quantity ?? 0;
     if (basket.some((line) => line.product_id === slot.product_id && line.slot_id !== slot.id)) { setError("Este produto aparece em mais de uma posição. Regista uma posição de cada vez."); return; }
     if (soldSoFar >= slot.quantity) { setError(`A posição ${slot.selection_code} não tem mais unidades para registar.`); return; }
     if (soldSoFar >= warehouseQuantity) { setError(`O armazém não tem stock suficiente para repor a posição ${slot.selection_code}.`); return; }
@@ -183,7 +187,7 @@ export function MachineSlotMap({
     setQuantity("1");
     setError("");
     setNotice("");
-    if (fullscreen && window.matchMedia("(max-width: 1023px)").matches) {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
       requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ block: "start" }));
     }
   }
@@ -220,7 +224,7 @@ export function MachineSlotMap({
     }, `Posição ${selected.selection_code} guardada.`);
   }
 
-  const availableToRefill = selected?.product_id ? products.find((item) => item.id === selected.product_id)?.warehouse_quantity ?? 0 : 0;
+  const availableToRefill = selected?.product_id ? selected.warehouse_quantity ?? products.find((item) => item.id === selected.product_id)?.warehouse_quantity ?? 0 : 0;
   const assignmentPreview = products.find((item) => item.id === productId) ?? null;
   const maxToRefill = selected ? Math.max(0, Math.min(availableToRefill, selected.capacity - selected.quantity)) : 0;
   const machineBackground = machineCode === "M3"
@@ -283,6 +287,10 @@ export function MachineSlotMap({
           {isAdmin && mode === "replenishment" && assignmentPreview && <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><ProductThumbnail imageUrl={assignmentPreview.image_url} name={assignmentPreview.name} size="sm" /><span className="text-sm font-medium">{assignmentPreview.name}</span></div>}
 
           {selected.product_id && selected.product ? <>
+            {isAdmin && <DirectStockEditor key={selected.id} productId={selected.product_id} stock={stockUnavailable ? null : {
+              warehouseQuantity: availableToRefill,
+              positions: [{ id: selected.id, machineName, selectionCode: selected.selection_code, quantity: selected.quantity, capacity: selected.capacity }],
+            }} />}
             {isAdmin && mode === "replenishment" && <label className="block text-sm font-medium">Número da posição<input value={slotCode} onChange={(event) => setSlotCode(event.target.value)} maxLength={12} className="field" /></label>}
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4"><div><p className="text-xs text-[var(--muted)]">Na posição</p><p className="mt-1 text-2xl font-semibold">{selected.quantity}<span className="ml-1 text-sm font-normal">un.</span></p></div><div><p className="text-xs text-[var(--muted)]">Capacidade</p><p className="mt-1 text-2xl font-semibold">{selected.capacity}<span className="ml-1 text-sm font-normal">un.</span></p></div></div>
               <p className="text-sm text-[var(--muted)]">Stock no armazém: <strong className="text-[var(--foreground)]">{availableToRefill} un.</strong></p>

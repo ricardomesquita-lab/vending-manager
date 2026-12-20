@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { ProductForm, type ExistingProduct } from "@/features/products/product-form";
 import { ProductRemovalControl } from "@/features/products/product-removal-control";
+import { DirectStockEditor, type ProductStock } from "@/features/inventory/direct-stock-editor";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 
 type Choice = { id: string; name: string };
 type Mode = "edit" | "duplicate";
 
-export function ProductEditDialog({ categories, suppliers, product }: { categories: Choice[]; suppliers: Choice[]; product: ExistingProduct }) {
+export function ProductEditDialog({ categories, suppliers, product, stock }: { categories: Choice[]; suppliers: Choice[]; product: ExistingProduct; stock: ProductStock | null }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const titleId = `product-action-${product.id}`;
   const buttonClass = "rounded-lg px-2 py-1 text-sm font-medium text-[var(--brand)] hover:bg-emerald-50";
@@ -27,6 +28,7 @@ export function ProductEditDialog({ categories, suppliers, product }: { categori
           <button type="button" onClick={() => setMode(null)} className="rounded-full border border-[var(--line)] px-4 py-2 text-sm font-medium">Fechar</button>
         </div>
         {mode === "duplicate" && <p className="mb-3 text-sm text-[var(--muted)]">Altera o nome e escolhe a foto da variante. A cópia não leva a foto original, stock nem preços específicos por máquina.</p>}
+        {mode === "edit" && <div className="mb-4"><DirectStockEditor productId={product.id} stock={stock} /></div>}
         <ProductForm key={mode} categories={categories} suppliers={suppliers} {...(mode === "duplicate" ? { template: product } : { product })} />
         {mode === "edit" && <ProductRemovalControl id={product.id} name={product.name} />}
       </section>

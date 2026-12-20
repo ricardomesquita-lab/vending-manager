@@ -13,7 +13,7 @@ export default async function ReplenishmentsPage() {
   if (!store) redirect("/login");
   const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
-  const [{ data: profile }, { data: machines }, { data: warehouse }, { data: productsData }, { data: machineSlots }, { data: machinePrices }, { data: replenishments, error }, { data: cashOperations, error: cashError }] = await Promise.all([
+  const [{ data: profile }, { data: machines }, { data: warehouse, error: warehouseError }, { data: productsData }, { data: machineSlots }, { data: machinePrices }, { data: replenishments, error }, { data: cashOperations, error: cashError }] = await Promise.all([
     store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
     store.from("machines").select("id,name,code").eq("status", "active").order("name"),
     store.from("warehouse_stock").select("product_id,quantity,products(id,name)").gt("quantity", 0).order("product_id"),
@@ -26,12 +26,12 @@ export default async function ReplenishmentsPage() {
   const warehouseByProduct = new Map((warehouse ?? []).map((row) => [row.product_id, row.quantity]));
   const priceOverrides = new Map((machinePrices ?? []).map((row) => [`${row.machine_id}:${row.product_id}`, Number(row.sale_price_gross)]));
   const slotProducts = (productsData ?? []).map((product) => ({ ...product, warehouse_quantity: warehouseByProduct.get(product.id) ?? 0 }));
-  const slotOptions = (machineSlots ?? []).map((slot) => ({ ...slot, product: slot.products?.[0] ?? null, price: slot.product_id ? priceOverrides.get(`${slot.machine_id}:${slot.product_id}`) ?? null : null }));
+  const slotOptions = (machineSlots ?? []).map((slot) => ({ ...slot, warehouse_quantity: warehouseByProduct.get(slot.product_id) ?? 0, product: slot.products?.[0] ?? null, price: slot.product_id ? priceOverrides.get(`${slot.machine_id}:${slot.product_id}`) ?? null : null }));
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
     <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Máquinas</h1><p className="mt-1 text-sm text-[var(--muted)]">Regista vendas, reposições e retiradas de dinheiro no esquema de cada máquina.</p></header>
     <PhaseTwoNav />
-    <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Nova reposição</h2><ReplenishmentForm machines={machines ?? []} slotProducts={slotProducts} slots={slotOptions} isAdmin={profile?.role === "administrator"} /></section>
+    <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Nova reposição</h2><ReplenishmentForm machines={machines ?? []} slotProducts={slotProducts} slots={slotOptions} stockUnavailable={Boolean(warehouseError)} isAdmin={profile?.role === "administrator"} /></section>
     <section className="mt-8">
       <h2 className="mb-3 text-lg font-semibold">Histórico recente</h2>
       {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar as reposições. Confirme se as migrations foram aplicadas.</p> : replenishments?.length ? <div className="space-y-3">{replenishments.map((item) => {

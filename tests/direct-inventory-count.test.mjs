@@ -12,7 +12,7 @@ function actionFor(role, calls = [], error = null) {
     auth: { getUser: async () => ({ data: { user: { id: 'user' } } }) },
     from: () => ({ select() { return this; }, eq() { return this; }, maybeSingle: async () => ({ data: { role } }) }),
     confirmInventoryCount: async (values) => { calls.push(['direct', values]); return { error }; },
-    rpc: async (name, values) => { calls.push([name, values]); return { error: null }; },
+    rpc: async (name, values) => { calls.push([name, values]); return { error: name === 'correct_direct_stock' ? error : null }; },
   };
   const exports = {};
   const deps = { 'next/cache': { revalidatePath() {} }, '@/lib/postgres/server': { createClient: async () => store } };
@@ -42,4 +42,29 @@ test('operator permissions are not elevated and admin errors do not fall back to
   const failed = [];
   assert.match(await actionFor('administrator', failed, { code: '40001' }).registerInventoryCount(form()), /não foi confirmado/);
   assert.deepEqual(failed.map(([name]) => name), ['direct']);
+});
+
+test('direct correction sends the exact position and final quantity, including zero', async () => {
+  const calls = [];
+  const product = '10000000-0000-4000-8000-000000000001';
+  const position = '10000000-0000-4000-8000-000000000002';
+  const action = actionFor('administrator', calls).correctDirectStock;
+  const data = new FormData();
+  data.set('product_id', product);
+  data.set('slot_id', position);
+  data.set('quantity_before', '5');
+  for (const invalid of ['', '-1', '1.2', '2147483648']) {
+    data.set('quantity_counted', invalid);
+    assert.match(await action(data), /quantidade inteira/);
+  }
+  assert.deepEqual(calls, []);
+  data.set('quantity_counted', '0');
+  assert.equal(await action(data), null);
+  assert.deepEqual(calls, [['correct_direct_stock', {
+    p_product_id: product, p_slot_id: position, p_expected: 5, p_quantity: 0,
+  }]]);
+  data.delete('slot_id');
+  const error = await actionFor('administrator', calls, { code: '40001' }).correctDirectStock(data);
+  assert.match(error, /mudou entretanto/);
+  assert.equal(calls.at(-1)[1].p_slot_id, null);
 });

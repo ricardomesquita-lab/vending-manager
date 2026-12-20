@@ -49,3 +49,32 @@ export async function approveInventoryCount(countId: string): Promise<string | n
   revalidatePath("/replenishments");
   return null;
 }
+
+export async function correctDirectStock(formData: FormData): Promise<string | null> {
+  const productId = String(formData.get("product_id") ?? "");
+  const slotId = String(formData.get("slot_id") ?? "");
+  const expected = String(formData.get("quantity_before") ?? "");
+  const quantity = String(formData.get("quantity_counted") ?? "");
+  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  const validQuantity = (value: string) => /^\d{1,10}$/.test(value) && Number(value) <= 2147483647;
+  if (!uuid.test(productId) || (slotId && !uuid.test(slotId)) || !validQuantity(expected) || !validQuantity(quantity)) {
+    return "Indica uma quantidade inteira, igual ou superior a zero.";
+  }
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { error } = await store.rpc("correct_direct_stock", {
+    p_product_id: productId,
+    p_slot_id: slotId || null,
+    p_expected: Number(expected),
+    p_quantity: Number(quantity),
+  });
+  if (error?.code === "42501") return "Só um administrador pode corrigir o stock.";
+  if (error?.code === "40001" || error?.code === "40P01") return "O stock ou a posição mudou entretanto. Atualiza a ficha e confirma a contagem.";
+  if (error?.code === "23514") return "A quantidade ultrapassa a capacidade da posição ou da máquina.";
+  if (error?.code === "P0002") return "O stock da máquina não coincide com o total das posições. Confirma os saldos em Stocks antes de corrigir esta posição.";
+  if (error) return "Não foi possível guardar a correção de stock.";
+  for (const path of ["/products", "/inventory", "/stock", "/replenishments", "/sales", "/dashboard"]) {
+    revalidatePath(path);
+  }
+  return null;
+}

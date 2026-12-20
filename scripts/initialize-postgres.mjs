@@ -45,6 +45,13 @@ try {
       const migration = new URL('../supabase/migrations/202612190004_clear_counted_machine_slots.sql', import.meta.url);
       await client.query(await readFile(migration, 'utf8'));
     }
+    const { rows: [{ present: directStockCorrection }] } = await client.query(
+      "select to_regprocedure('public.correct_direct_stock(uuid,uuid,integer,integer)') is not null as present"
+    );
+    if (!directStockCorrection) {
+      const migration = new URL('../supabase/migrations/202612200001_direct_stock_correction.sql', import.meta.url);
+      await client.query(await readFile(migration, 'utf8'));
+    }
     // These idempotent data migrations preserve existing stock and assignments.
     for (const filename of [
       '202612190002_brown_machine_slot_28.sql',
