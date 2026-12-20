@@ -14,9 +14,7 @@ language sql stable set search_path = pg_catalog
 as $$ select nullif(current_setting('vending.actor_id', true), '')::uuid $$;
 `];
 
-for (const name of migrations) {
-  if (name.endsWith('_product_image_storage.sql')) continue;
-
+export async function readPostgresMigration(name) {
   const source = await readFile(new URL(name, directory), 'utf8');
   const sql = source
     .replace(/^\s*begin;\s*\n/i, '')
@@ -34,7 +32,12 @@ for (const name of migrations) {
     throw new Error(`Unsupported provider-specific SQL in ${name}`);
   }
 
-  statements.push(`-- ${name}\n${sql.trim()}`);
+  return sql.trim();
+}
+
+for (const name of migrations) {
+  if (name.endsWith('_product_image_storage.sql')) continue;
+  statements.push(`-- ${name}\n${await readPostgresMigration(name)}`);
 }
 
 statements.push(`insert into public.profiles (id, full_name, role)

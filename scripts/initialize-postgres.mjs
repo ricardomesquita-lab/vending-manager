@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { Pool } from '@neondatabase/serverless';
-import { schemaSql } from './prepare-postgres-schema.mjs';
+import { readPostgresMigration, schemaSql } from './prepare-postgres-schema.mjs';
 
 if (process.argv.includes('--vercel-build') && process.env.VERCEL_ENV !== 'production') process.exit(0);
 
@@ -51,6 +51,12 @@ try {
     if (!directStockCorrection) {
       const migration = new URL('../supabase/migrations/202612200001_direct_stock_correction.sql', import.meta.url);
       await client.query(await readFile(migration, 'utf8'));
+    }
+    const { rows: [{ present: usesMachineSalePrice }] } = await client.query(
+      "select position('public.machine_product_prices' in pg_get_functiondef('public.register_sale(uuid,date,jsonb,uuid)'::regprocedure)) > 0 as present"
+    );
+    if (usesMachineSalePrice) {
+      await client.query(await readPostgresMigration('202612200002_use_product_sale_price.sql'));
     }
     // These idempotent data migrations preserve existing stock and assignments.
     for (const filename of [

@@ -57,8 +57,8 @@ test('invalid input, no session and non-administrators cannot query the history'
   assert.equal(calls.some(entry => entry.includes('product_price_history')), false);
 });
 
-test('catalog no longer loads or displays global history, but still shows machine pricing', async () => {
+test('catalog no longer loads global history or offers machine pricing', async () => {
   const page = await readFile(new URL('../src/app/products/page.tsx', import.meta.url),'utf8');
   assert.doesNotMatch(page, /product_price_history|Histórico de preços/);
-  assert.match(page, /Preços por máquina/);
+  assert.doesNotMatch(page, /Preços por máquina|machine_product_prices/);
 });

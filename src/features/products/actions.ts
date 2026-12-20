@@ -126,20 +126,3 @@ export async function setProductRemoved(productId: string, remove: boolean): Pro
   for (const path of ["/products", "/dashboard", "/stock", "/replenishments", "/sales", "/reports"]) revalidatePath(path);
   return null;
 }
-
-export async function setMachinePrice(formData: FormData): Promise<string | null> {
-  const store = await createClient();
-  if (!store) return "Inicie sessão para continuar.";
-  const { data: { user } } = await store.auth.getUser();
-  if (!user) return "Inicie sessão para continuar.";
-  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (profile?.role !== "administrator") return "Só um administrador pode alterar preços.";
-  const machineId = String(formData.get("machine_id") ?? "");
-  const productId = String(formData.get("product_id") ?? "");
-  const price = Number(formData.get("sale_price_gross"));
-  if (!machineId || !productId || !Number.isFinite(price) || price < 0) return "Escolha uma máquina, um produto e um preço válido.";
-  const { error } = await store.from("machine_product_prices").upsert({ machine_id: machineId, product_id: productId, sale_price_gross: price }, { onConflict: "machine_id,product_id" });
-  if (error) return "Não foi possível guardar o preço por máquina.";
-  revalidatePath("/products");
-  return null;
-}

@@ -16,14 +16,13 @@ export type MachineSlot = {
   capacity: number;
   active: boolean;
   product: { id: string; name: string; sale_price_gross: number; active: boolean; image_url?: string | null } | null;
-  price: number | null;
   warehouse_quantity?: number;
 };
 export type SlotProduct = { id: string; name: string; sale_price_gross: number; active: boolean; image_url?: string | null; warehouse_quantity?: number };
 type Mode = "sale" | "replenishment";
 type BasketLine = { slot_id: string; product_id: string; name: string; image_url?: string | null; selection_code: string; quantity: number; unit_price: number };
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
-const slotSalePrice = (slot: MachineSlot) => slot.price ?? slot.product?.sale_price_gross ?? null;
+const slotSalePrice = (slot: MachineSlot) => slot.product?.sale_price_gross ?? null;
 const localToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const layouts: Record<string, string[][]> = {
   M1: [["21", "22", "23", "24", "25", "26"], ["41", "43", "44", "45"], ["51", "52", "53", "54", "55", "56"]],
@@ -244,8 +243,8 @@ export function MachineSlotMap({
         <button ref={closeButtonRef} type="button" onClick={exitFullscreen} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100"><Minimize size={16} aria-hidden="true" /> Sair do ecrã inteiro</button>
       </div>
     </header>}
-    <div className={fullscreen ? "mx-auto grid max-w-7xl items-start gap-4 p-2 sm:p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]" : "grid items-start gap-4"}>
-      <div className={`mx-auto w-full space-y-3 rounded-2xl border ${fullscreen ? "p-2 sm:p-4" : "max-w-[660px] p-3 sm:p-5"} ${machineBackground}`}>
+    <div className={fullscreen ? "mx-auto grid max-w-7xl grid-cols-1 items-start gap-4 p-2 sm:p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]" : "grid grid-cols-1 items-start gap-4"}>
+      <div className={`mx-auto w-full min-w-0 space-y-3 rounded-2xl border ${fullscreen ? "p-2 sm:p-4" : "max-w-[660px] p-3 sm:p-5"} ${machineBackground}`}>
         {!fullscreen && <button ref={openButtonRef} type="button" onClick={enterFullscreen} aria-label={`Abrir ${machineName} em ecrã inteiro`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-3 text-center text-lg font-semibold uppercase tracking-wide text-white hover:bg-slate-700 sm:text-xl">{machineName}<Maximize size={17} aria-hidden="true" className="shrink-0" /></button>}
         {shelfRows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border-2 border-slate-300 bg-white p-2">
           <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Prateleira {rowIndex + 1}</p>

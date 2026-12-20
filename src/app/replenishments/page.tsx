@@ -13,20 +13,18 @@ export default async function ReplenishmentsPage() {
   if (!store) redirect("/login");
   const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
-  const [{ data: profile }, { data: machines }, { data: warehouse, error: warehouseError }, { data: productsData }, { data: machineSlots }, { data: machinePrices }, { data: replenishments, error }, { data: cashOperations, error: cashError }] = await Promise.all([
+  const [{ data: profile }, { data: machines }, { data: warehouse, error: warehouseError }, { data: productsData }, { data: machineSlots }, { data: replenishments, error }, { data: cashOperations, error: cashError }] = await Promise.all([
     store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
     store.from("machines").select("id,name,code").eq("status", "active").order("name"),
     store.from("warehouse_stock").select("product_id,quantity,products(id,name)").gt("quantity", 0).order("product_id"),
     store.from("products").select("id,name,image_url,sale_price_gross,active").eq("active", true).order("name"),
     store.from("machine_slots").select("id,machine_id,selection_code,product_id,quantity,capacity,active,products(id,name,image_url,sale_price_gross,active)").eq("active", true).order("selection_code"),
-    store.from("machine_product_prices").select("machine_id,product_id,sale_price_gross"),
     store.from("replenishments").select("id,created_at,notes,machines(name,code),profiles(full_name),replenishment_lines(quantity,products(name,image_url),machine_slots(selection_code))").order("created_at", { ascending: false }).limit(50),
     store.from("cash_operations").select("id,machine_id,operation_date,operation_type,amount,created_at,created_by,machines(name)").order("created_at", { ascending: false }).limit(50),
   ]);
   const warehouseByProduct = new Map((warehouse ?? []).map((row) => [row.product_id, row.quantity]));
-  const priceOverrides = new Map((machinePrices ?? []).map((row) => [`${row.machine_id}:${row.product_id}`, Number(row.sale_price_gross)]));
   const slotProducts = (productsData ?? []).map((product) => ({ ...product, warehouse_quantity: warehouseByProduct.get(product.id) ?? 0 }));
-  const slotOptions = (machineSlots ?? []).map((slot) => ({ ...slot, warehouse_quantity: warehouseByProduct.get(slot.product_id) ?? 0, product: slot.products?.[0] ?? null, price: slot.product_id ? priceOverrides.get(`${slot.machine_id}:${slot.product_id}`) ?? null : null }));
+  const slotOptions = (machineSlots ?? []).map((slot) => ({ ...slot, warehouse_quantity: warehouseByProduct.get(slot.product_id) ?? 0, product: slot.products?.[0] ?? null }));
 
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
     <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Máquinas</h1><p className="mt-1 text-sm text-[var(--muted)]">Regista vendas, reposições e retiradas de dinheiro no esquema de cada máquina.</p></header>
