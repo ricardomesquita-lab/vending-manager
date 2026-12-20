@@ -127,6 +127,7 @@ test('Duplicar opens a new product form prefilled with the original settings, wi
     '@/features/products/actions': {},
   });
   const dialogs = {
+    '@/features/products/product-price-history': { ProductPriceHistory: () => createElement('button', null, 'Ver histórico de preços') },
     '@/features/inventory/direct-stock-editor': { DirectStockEditor: () => createElement('section', null, 'Corrigir stock') },
     '@/features/products/product-form': { ProductForm },
     '@/features/products/product-removal-control': { ProductRemovalControl: () => createElement('button', null, 'Eliminar produto') },
@@ -144,9 +145,11 @@ test('Duplicar opens a new product form prefilled with the original settings, wi
   };
 
   assert.match(await display(null), /aria-label="Duplicar Sumo de Laranja"/);
-  assert.match(await display('edit'), /Corrigir stock/);
+  const edit = await display('edit');
+  assert.match(edit, /Corrigir stock/);
+  assert.match(edit, /Ver histórico de preços/);
   const html = await display('duplicate');
-  assert.doesNotMatch(html, /Corrigir stock/);
+  assert.doesNotMatch(html, /Corrigir stock|Ver histórico de preços/);
   const form = html.slice(html.indexOf('<form'));
   assert.match(form, /name="name" value="Sumo de Laranja \(cópia\)"/);
   assert.match(form, /value="bebidas" selected=""/);

@@ -18,13 +18,12 @@ export default async function ProductsPage() {
   if (!store) redirect("/login");
   const { data: { user } } = await store.auth.getUser();
   if (!user) redirect("/login");
-  const [{ data: profile }, { data: categories }, { data: suppliers }, { data: machines }, { data: machinePrices }, { data: priceHistory }, { data: products, error }, { data: warehouse, error: warehouseError }, { data: positions, error: positionsError }] = await Promise.all([
+  const [{ data: profile }, { data: categories }, { data: suppliers }, { data: machines }, { data: machinePrices }, { data: products, error }, { data: warehouse, error: warehouseError }, { data: positions, error: positionsError }] = await Promise.all([
     store.from("profiles").select("role").eq("id", user.id).maybeSingle(),
     store.from("product_categories").select("id,name").eq("active", true).order("name"),
     store.from("suppliers").select("id,name").eq("active", true).order("name"),
     store.from("machines").select("id,name").eq("status", "active").order("name"),
     store.from("machine_product_prices").select("id,sale_price_gross,machines(name),products(name,image_url)").isNull("products.removed_at").order("created_at", { ascending: false }),
-    store.from("product_price_history").select("id,sale_price_gross,changed_at,machines(name),products(name,image_url)").order("changed_at", { ascending: false }).limit(50),
     store.from("products").select("id,name,image_url,category_id,description,preferred_supplier_id,vat_rate,sale_price_gross,average_cost_ex_vat,has_volta,warehouse_minimum,active,removed_at,product_categories(name)").order("name"),
     store.from("warehouse_stock").select("product_id,quantity"),
     store.from("machine_slots").select("id,machine_id,product_id,quantity,capacity,selection_code").eq("active", true).order("selection_code"),
@@ -70,10 +69,6 @@ export default async function ProductsPage() {
       <h2 className="mb-3 text-lg font-semibold">Preços por máquina</h2>
       {isAdmin && <div className="mb-4"><MachinePriceForm machines={machines ?? []} products={activeProducts} /></div>}
       {machinePrices?.length ? <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white"><table className="w-full min-w-[480px] text-left text-sm"><thead className="border-b border-[var(--line)] bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Máquina</th><th className="px-4 py-3">Produto</th><th className="px-4 py-3 text-right">Preço com IVA</th></tr></thead><tbody>{machinePrices.map((price) => { const product = price.products?.[0]; return <tr key={price.id} className="border-b last:border-0"><td className="px-4 py-3">{price.machines?.[0]?.name ?? "Máquina"}</td><td className="px-4 py-3"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product?.image_url} name={product?.name ?? "Produto"} size="xs" />{product?.name ?? "Produto"}</span></td><td className="px-4 py-3 text-right font-medium">{euro.format(price.sale_price_gross)}</td></tr>; })}</tbody></table></div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-6 text-center text-sm text-[var(--muted)]">Não há preços específicos por máquina; aplicam-se os preços base dos produtos.</p>}
-    </section>
-    <section className="mt-8">
-      <h2 className="mb-3 text-lg font-semibold">Histórico de preços</h2>
-      {priceHistory?.length ? <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-white"><table className="w-full min-w-[600px] text-left text-sm"><thead className="border-b border-[var(--line)] bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Data</th><th className="px-4 py-3">Produto</th><th className="px-4 py-3">Âmbito</th><th className="px-4 py-3 text-right">Preço com IVA</th></tr></thead><tbody>{priceHistory.map((item) => { const product = item.products?.[0]; return <tr key={item.id} className="border-b last:border-0"><td className="px-4 py-3">{new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Lisbon" }).format(new Date(item.changed_at))}</td><td className="px-4 py-3"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product?.image_url} name={product?.name ?? "Produto"} size="xs" />{product?.name ?? "Produto"}</span></td><td className="px-4 py-3">{item.machines?.[0]?.name ?? "Preço base"}</td><td className="px-4 py-3 text-right">{euro.format(item.sale_price_gross)}</td></tr>; })}</tbody></table></div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-6 text-center text-sm text-[var(--muted)]">As alterações de preço serão registadas aqui.</p>}
     </section>
   </main>;
 }
