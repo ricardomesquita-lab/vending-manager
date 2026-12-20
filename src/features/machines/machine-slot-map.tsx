@@ -21,6 +21,7 @@ export type SlotProduct = { id: string; name: string; sale_price_gross: number; 
 type Mode = "sale" | "replenishment";
 type BasketLine = { slot_id: string; product_id: string; name: string; image_url?: string | null; selection_code: string; quantity: number; unit_price: number };
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+const slotSalePrice = (slot: MachineSlot) => slot.price ?? slot.product?.sale_price_gross ?? null;
 const localToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const layouts: Record<string, string[][]> = {
   M1: [["21", "22", "23", "24", "25", "26"], ["41", "43", "44", "45"], ["51", "52", "53", "54", "55", "56"]],
@@ -163,7 +164,7 @@ export function MachineSlotMap({
     setError("");
     setBasket((current) => {
       const existing = current.find((line) => line.slot_id === slot.id);
-      if (!existing) return [...current, { slot_id: slot.id, product_id: slot.product_id!, name: slot.product!.name, image_url: slot.product!.image_url, selection_code: slot.selection_code, quantity: 1, unit_price: slot.price ?? slot.product!.sale_price_gross }];
+      if (!existing) return [...current, { slot_id: slot.id, product_id: slot.product_id!, name: slot.product!.name, image_url: slot.product!.image_url, selection_code: slot.selection_code, quantity: 1, unit_price: slotSalePrice(slot)! }];
       return current.map((line) => line.slot_id === slot.id ? { ...line, quantity: line.quantity + 1 } : line);
     });
     setNotice(`Posição ${slot.selection_code}: ${soldSoFar + 1} unidade(s) para validar.`);
@@ -244,7 +245,7 @@ export function MachineSlotMap({
         {!fullscreen && <button ref={openButtonRef} type="button" onClick={enterFullscreen} aria-label={`Abrir ${machineName} em ecrã inteiro`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-3 text-center text-lg font-semibold uppercase tracking-wide text-white hover:bg-slate-700 sm:text-xl">{machineName}<Maximize size={17} aria-hidden="true" className="shrink-0" /></button>}
         {shelfRows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border-2 border-slate-300 bg-white p-2">
           <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Prateleira {rowIndex + 1}</p>
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}>
+          <div className="grid gap-1 overflow-x-auto p-0.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(44px, 1fr))` }}>
         {row.map((slot, slotIndex) => {
           const code = shelfCodes[rowIndex][slotIndex];
           const configuredSlot = Boolean(slot && slot.active && (mode === "sale" ? slot.product?.image_url : slot.product_id));
@@ -252,15 +253,17 @@ export function MachineSlotMap({
           const low = Boolean(configuredSlot && slot && slot.quantity > 0 && slot.quantity <= 2);
           const isSelected = slot?.id === selectedId;
           const saleLine = slot ? basket.find((line) => line.slot_id === slot.id) : null;
+          const price = slot?.product ? slotSalePrice(slot) : null;
+          const priceLabel = price == null ? null : euro.format(price);
           return <button
             key={slot?.id ?? `${rowIndex}-${code}`}
             type="button"
             onClick={(event) => tapSlot(slot, event.timeStamp)}
             disabled={!slot || (mode === "sale" && (!slot.active || !slot.product?.image_url))}
-            aria-label={`Posição ${code}${slot?.product ? `, ${slot.product.name}, ${slot.quantity} unidades` : ", sem produto associado"}`}
-            title={`${code}${slot?.product ? ` · ${slot.product.name} · ${slot.quantity} un.` : " · por configurar"}`}
+            aria-label={`Posição ${code}${slot?.product ? `, ${slot.product.name}, ${slot.quantity} unidades${priceLabel ? `, preço de venda ${priceLabel}` : ""}` : ", sem produto associado"}`}
+            title={`${code}${slot?.product ? ` · ${slot.product.name} · ${slot.quantity} un.${priceLabel ? ` · ${priceLabel}` : ""}` : " · por configurar"}`}
             className={`flex min-h-[96px] flex-col items-center justify-between rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:min-h-[112px] ${isSelected ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-600" : low ? "border-amber-300 bg-amber-50" : stocked ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
-          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">＋</span>}{slot?.product && <span className="text-[9px] font-medium text-slate-500">{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{mode === "sale" ? <span className="min-h-[12px] text-[9px] font-semibold text-emerald-800">{saleLine ? `Venda: ${saleLine.quantity}` : slot?.product?.image_url ? "Toque para vender" : "Sem foto"}</span> : slot?.product?.image_url ? null : <span className="line-clamp-2 text-[9px] leading-tight text-slate-600">{slot?.product?.name ?? "Livre"}</span>}</button>;
+          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">＋</span>}{slot?.product && <span className="text-[9px] font-medium text-slate-500">{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{priceLabel && <span className="block w-full whitespace-nowrap rounded bg-slate-800 px-0.5 py-0.5 text-center text-[11px] leading-4 font-bold text-white tabular-nums sm:text-xs">{priceLabel}</span>}{mode === "sale" ? <span className="min-h-[12px] text-[9px] font-semibold text-emerald-800">{saleLine ? `Venda: ${saleLine.quantity}` : slot?.product?.image_url ? "Toque para vender" : "Sem foto"}</span> : slot?.product?.image_url ? null : <span className="line-clamp-2 text-[9px] leading-tight text-slate-600">{slot?.product?.name ?? "Livre"}</span>}</button>;
         })}
           </div>
         </div>)}
