@@ -43,24 +43,28 @@ export default async function ProductsPage() {
   return <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8">
     <header className="mb-6"><h1 className="mt-1 text-2xl font-semibold">Produtos</h1></header>
     <PhaseTwoNav />
-    <section className="mt-8">
-      <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Catálogo</h2><span className="text-sm text-[var(--muted)]">{catalogue.length} produtos</span></div>
-      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar os produtos. Confirme se as migrations foram aplicadas.</p> : catalogue.length ? <ProductCatalogueSearch entries={catalogue.map((product) => ({
-        id: product.id,
-        name: product.name,
-        category: product.product_categories?.[0]?.name,
-        row: <tr key={product.id} className="border-b last:border-0"><th scope="row" className="px-4 py-3 font-normal"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product.image_url} name={product.name} size="sm" /><span className="font-medium">{product.name}</span></span>{isAdmin && <div className="mt-1"><ProductEditDialog categories={categories ?? []} suppliers={suppliers ?? []} product={product} stock={warehouseError || positionsError || !machines ? null : { warehouseQuantity: warehouseByProduct.get(product.id) ?? 0, positions: positionsByProduct.get(product.id) ?? [] }} /></div>}</th><td className="px-4 py-3">{product.product_categories?.[0]?.name ?? "—"}</td><td className="px-4 py-3">{purchaseCost.format(Number(product.average_cost_ex_vat))}{product.has_volta && <span className="mt-1 block whitespace-nowrap text-xs text-[var(--brand)]">{purchaseCost.format(purchaseCostWithVolta(product.average_cost_ex_vat, true))} com VOLTA (+{purchaseCost.format(VOLTA_DEPOSIT)})</span>}</td><td className="px-4 py-3 font-medium">{euro.format(product.sale_price_gross)}</td><td className="px-4 py-3">{product.vat_rate}%</td><td className="px-4 py-3">{product.active ? "Ativo" : "Inativo"}</td></tr>,
-      }))} /> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há produtos. Cria o primeiro produto para começar a gerir stock.</p>}
+    <section className="mt-8" aria-label="Catálogo">
+      <ProductCatalogueSearch
+        createContent={isAdmin ? (categories?.length
+          ? <ProductForm categories={categories} suppliers={suppliers ?? []} />
+          : <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não há categorias disponíveis para criar um produto.</p>) : null}
+        catalogueError={Boolean(error)}
+        entries={catalogue.map((product) => ({
+          id: product.id,
+          name: product.name,
+          category: product.product_categories?.[0]?.name,
+          row: <tr key={product.id} className="border-b last:border-0"><th scope="row" className="px-4 py-3 font-normal"><span className="flex items-center gap-3"><ProductThumbnail imageUrl={product.image_url} name={product.name} size="sm" /><span className="font-medium">{product.name}</span></span>{isAdmin && <div className="mt-1"><ProductEditDialog categories={categories ?? []} suppliers={suppliers ?? []} product={product} stock={warehouseError || positionsError || !machines ? null : { warehouseQuantity: warehouseByProduct.get(product.id) ?? 0, positions: positionsByProduct.get(product.id) ?? [] }} /></div>}</th><td className="px-4 py-3">{product.product_categories?.[0]?.name ?? "—"}</td><td className="px-4 py-3">{purchaseCost.format(Number(product.average_cost_ex_vat))}{product.has_volta && <span className="mt-1 block whitespace-nowrap text-xs text-[var(--brand)]">{purchaseCost.format(purchaseCostWithVolta(product.average_cost_ex_vat, true))} com VOLTA (+{purchaseCost.format(VOLTA_DEPOSIT)})</span>}</td><td className="px-4 py-3 font-medium">{euro.format(product.sale_price_gross)}</td><td className="px-4 py-3">{product.vat_rate}%</td><td className="px-4 py-3">{product.active ? "Ativo" : "Inativo"}</td></tr>,
+        }))}
+        removedContent={isAdmin && removed.length > 0 ? <details className="mt-5 rounded-2xl border border-[var(--line)] bg-white p-4">
+          <summary className="cursor-pointer font-semibold">Produtos eliminados ({removed.length})</summary>
+          <p className="mt-2 text-sm text-[var(--muted)]">O histórico mantém-se. Ao restaurar, a ficha volta ao catálogo como inativa.</p>
+          <ul className="mt-3 divide-y divide-[var(--line)]">
+            {removed.map(product => <li key={product.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span>{product.name}</span><ProductRemovalControl id={product.id} name={product.name} restore />
+            </li>)}
+          </ul>
+        </details> : null}
+      />
     </section>
-    {isAdmin && <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Novo produto</h2>{categories?.length ? <ProductForm categories={categories} suppliers={suppliers ?? []} /> : <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Execute a migration da Fase 2 para criar as categorias iniciais.</p>}</section>}
-    {isAdmin && removed.length > 0 && <details className="mt-8 rounded-2xl border border-[var(--line)] bg-white p-4">
-      <summary className="cursor-pointer font-semibold">Produtos eliminados ({removed.length})</summary>
-      <p className="mt-2 text-sm text-[var(--muted)]">O histórico mantém-se. Ao restaurar, a ficha volta ao catálogo como inativa.</p>
-      <ul className="mt-3 divide-y divide-[var(--line)]">
-        {removed.map(product => <li key={product.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-          <span>{product.name}</span><ProductRemovalControl id={product.id} name={product.name} restore />
-        </li>)}
-      </ul>
-    </details>}
   </main>;
 }
