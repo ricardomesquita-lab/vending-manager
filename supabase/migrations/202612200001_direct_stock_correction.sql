@@ -18,7 +18,7 @@ declare
   v_scope public.inventory_scope;
   v_reason text;
 begin
-  if auth.uid() is null or public.current_user_role() is distinct from 'administrator' then
+  if public.current_user_role() is distinct from 'administrator' then
     raise exception 'Só um administrador pode corrigir o stock.' using errcode = '42501';
   end if;
   if p_quantity is null or p_quantity < 0 or p_expected is null or p_expected < 0 then
@@ -89,4 +89,3 @@ end;
 $$;
 
 revoke all on function public.correct_direct_stock(uuid, uuid, integer, integer) from public;
-grant execute on function public.correct_direct_stock(uuid, uuid, integer, integer) to authenticated;
