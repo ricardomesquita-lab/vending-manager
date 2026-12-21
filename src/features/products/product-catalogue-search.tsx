@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 type CatalogueEntry = { id: string; name: string; category?: string; row: ReactNode };
 type Panel = "create" | "search" | "list";
-const actions: { panel: Panel; label: string }[] = [
+const actions: { panel: Exclude<Panel, "search">; label: string }[] = [
   { panel: "create", label: "Novo Produto" },
-  { panel: "search", label: "Pesquisa" },
   { panel: "list", label: "Lista Completa" },
 ];
 
@@ -28,11 +27,6 @@ export function ProductCatalogueSearch({
   const [panel, setPanel] = useState<Panel | null>(null);
   const [createVisited, setCreateVisited] = useState(false);
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (panel === "search") inputRef.current?.focus();
-  }, [panel]);
 
   const tokens = normalizeSearch(query).split(/\s+/).filter(Boolean);
   const results = tokens.length ? entries.filter(({ name, category }) => {
@@ -43,12 +37,12 @@ export function ProductCatalogueSearch({
   const error = <p role="alert" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar os produtos.</p>;
 
   return <>
-    <div role="group" aria-label="Ações de produtos" className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Ações de produtos" className="flex flex-wrap items-center gap-2">
       {actions.filter(({ panel }) => panel !== "create" || createContent != null).map(({ panel: target, label }) => (
         <button key={target} type="button" aria-controls={`products-${target}`} aria-expanded={panel === target}
           onClick={() => {
             if (target === "create") setCreateVisited(true);
-            setPanel(panel === target ? null : target);
+            setPanel(panel === target ? (tokens.length ? "search" : null) : target);
           }}
           className={`min-h-11 rounded-xl border px-3 py-2.5 text-sm font-semibold sm:px-5 ${panel === target
             ? "border-emerald-300 bg-emerald-100 text-emerald-950"
@@ -57,6 +51,14 @@ export function ProductCatalogueSearch({
           {label}
         </button>
       ))}
+      <input type="search" aria-label="Pesquisar produtos" aria-controls="products-search"
+        placeholder="Pesquisar por nome ou categoria" value={query}
+        onFocus={() => { if (tokens.length) setPanel("search"); }}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setPanel("search");
+        }}
+        className="min-h-11 w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 text-base font-normal sm:w-auto sm:max-w-lg sm:flex-1" />
     </div>
 
     {createContent != null && <section id="products-create" aria-label="Criar produto" hidden={panel !== "create"} className="mt-4">
@@ -64,14 +66,9 @@ export function ProductCatalogueSearch({
     </section>}
 
     <section id="products-search" aria-label="Pesquisa de produtos" hidden={panel !== "search"} className="mt-4">
-      {panel === "search" && (catalogueError ? error : <>
-        <label className="mb-3 block max-w-lg text-sm font-medium">
-          Pesquisar produtos
-          <input ref={inputRef} type="search" placeholder="Nome ou categoria" value={query} onChange={(event) => setQuery(event.target.value)}
-            className="mt-1 block w-full rounded-xl border border-[var(--line)] bg-white px-3 py-2.5 text-base font-normal" />
-        </label>
-        {tokens.length > 0 && <CatalogueResults entries={results} emptyMessage="Não foram encontrados produtos." />}
-      </>)}
+      {panel === "search" && (catalogueError ? error : tokens.length > 0
+        ? <CatalogueResults entries={results} emptyMessage="Não foram encontrados produtos." />
+        : null)}
     </section>
 
     <section id="products-list" aria-label="Lista completa de produtos" hidden={panel !== "list"} className="mt-4">

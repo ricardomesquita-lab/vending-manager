@@ -26,20 +26,23 @@ function render(panel, query = "", isAdmin = true, visited = panel === "create")
   }));
 }
 
-test('only the three entry buttons are shown initially and creation is limited to owners', () => {
+test('search input and two entry buttons are shown initially; creation is limited to owners', () => {
   const html = render(null);
-  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]), ['Novo Produto', 'Pesquisa', 'Lista Completa']);
-  assert.doesNotMatch(html, /<form|type="search"|<table|Produtos eliminados/);
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(match => match[1]), ['Novo Produto', 'Lista Completa']);
+  assert.match(html, /type="search" aria-label="Pesquisar produtos"/);
+  assert.doesNotMatch(html, /<form|<table|Produtos eliminados/);
   assert.doesNotMatch(render(null, '', false), /Novo Produto/);
 });
 
 test('each panel only shows its own contents, including previously deleted products inside the list', () => {
   assert.match(render('create'), /<form>Criar produto teste/);
-  assert.doesNotMatch(render('create'), /type="search"|<table/);
+  assert.match(render('create'), /type="search"/);
+  assert.doesNotMatch(render('create'), /<table/);
   assert.match(render('search', 'agua bebidas'), /type="search".*Água Exemplo/);
   assert.doesNotMatch(render('search', 'agua bebidas'), /Bolacha Teste|Criar produto teste|Produtos eliminados/);
   assert.doesNotMatch(render('search'), /<table/);
   assert.match(render('list', 'agua'), /Água Exemplo.*Bolacha Teste.*Produtos eliminados/);
-  assert.doesNotMatch(render('list', 'agua'), /type="search"|Criar produto teste/);
+  assert.match(render('list', 'agua'), /type="search"/);
+  assert.doesNotMatch(render('list', 'agua'), /Criar produto teste/);
   assert.match(render('list', 'agua', true, true), /id="products-create"[^>]+hidden=""/);
 });
