@@ -5,12 +5,11 @@ import { readPostgresMigration, schemaSql } from '../scripts/prepare-postgres-sc
 
 const load = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('schematics and sale estimates both use the same product price, even if it is zero', async () => {
+test('schematics use the same product price, even if it is zero', async () => {
   const page = await load('../src/app/replenishments/page.tsx');
   const map = await load('../src/features/machines/machine-slot-map.tsx');
   assert.doesNotMatch(page, /machine_product_prices|priceOverrides/);
   assert.match(map, /slotSalePrice = .* => slot\.product\?\.sale_price_gross \?\? null/);
-  assert.match(map, /unit_price: slotSalePrice\(slot\)/);
   assert.match(map, /const price = slot\?\.product \? slotSalePrice\(slot\) : null/);
 });
 

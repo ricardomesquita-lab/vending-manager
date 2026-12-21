@@ -20,7 +20,6 @@ export type MachineSlot = {
 };
 export type SlotProduct = { id: string; name: string; sale_price_gross: number; active: boolean; image_url?: string | null; warehouse_quantity?: number };
 type Mode = "sale" | "replenishment";
-type BasketLine = { slot_id: string; product_id: string; name: string; image_url?: string | null; selection_code: string; quantity: number; unit_price: number };
 const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
 const slotSalePrice = (slot: MachineSlot) => slot.product?.sale_price_gross ?? null;
 const localToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -56,7 +55,6 @@ export function MachineSlotMap({
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const detailsRef = useRef<HTMLElement>(null);
-  const salePanelRef = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState("1");
@@ -64,8 +62,9 @@ export function MachineSlotMap({
   const [productId, setProductId] = useState("");
   const [slotCode, setSlotCode] = useState("");
   const [saleDay, setSaleDay] = useState(saleDate || localToday());
-  const [basket, setBasket] = useState<BasketLine[]>([]);
-  const lastSaleTap = useRef<{ slotId: string; time: number } | null>(null);
+  const saleBusy = useRef(false);
+  const [salePending, startSaleTransition] = useTransition();
+  const [saleFeedback, setSaleFeedback] = useState<{ slotId: string; state: "saving" | "success" | "error"; message: string } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, startTransition] = useTransition();
@@ -128,7 +127,7 @@ export function MachineSlotMap({
   const extraSlots = slotsWithProducts.filter((slot) => !visibleCodes.has(slot.selection_code));
   const visibleSlots = shelfRows.flatMap((row) => row).filter((slot): slot is MachineSlot => Boolean(slot));
   const selected = slotsWithProducts.find((slot) => slot.id === selectedId) ?? null;
-  const configured = visibleSlots.filter((slot) => slot.active && (mode === "sale" ? Boolean(slot.product?.image_url) : Boolean(slot.product_id))).length;
+  const configured = visibleSlots.filter((slot) => slot.active && (mode === "sale" ? Boolean(slot.product?.active && slot.product_id) : Boolean(slot.product_id))).length;
   const totalQuantity = visibleSlots.reduce((sum, slot) => sum + slot.quantity, 0);
   const positionCount = shelfCodes.reduce((sum, row) => sum + row.length, 0);
 
@@ -140,43 +139,49 @@ export function MachineSlotMap({
       try {
         const result = await action(formData);
         if (result) setError(result);
-        else if (mode === "sale") { setBasket([]); setNotice(success); router.refresh(); }
         else { setNotice(success); if (fullscreen) router.refresh(); else window.location.reload(); }
       } catch { setError("Não foi possível guardar a operação. Verifique a ligação e tente novamente."); }
     })(); });
   }
 
-  function addSaleTap(slot: (typeof slotsWithProducts)[number], tapTime: number) {
-    if (!slot.product?.image_url || !slot.product_id) return;
-    const currentLine = basket.find((line) => line.slot_id === slot.id);
-    const previousTap = lastSaleTap.current;
-    if (previousTap?.slotId === slot.id && tapTime - previousTap.time <= 650) {
-      lastSaleTap.current = null;
-      if (!currentLine) return;
-      setError("");
-      setBasket((current) => current.flatMap((line) => line.slot_id !== slot.id ? [line] : line.quantity > 2 ? [{ ...line, quantity: line.quantity - 2 }] : []));
-      setNotice(`Toque duplo: total da posição ${slot.selection_code} reduzido em uma unidade.`);
-      return;
-    }
-    lastSaleTap.current = { slotId: slot.id, time: tapTime };
-    const soldSoFar = currentLine?.quantity ?? 0;
+  function sellOne(slot: (typeof slotsWithProducts)[number]) {
+    if (saleBusy.current || salePending || pending || !slot.active || !slot.product?.active || !slot.product_id) return;
+    const fail = (message: string) => setSaleFeedback({ slotId: slot.id, state: "error", message });
+    if (!saleDay) { fail("Indique a data da venda."); return; }
+    if (stockUnavailable) { fail("Não foi possível consultar o stock do armazém."); return; }
+    if (slot.quantity < 1) { fail(`A posição ${slot.selection_code} não tem unidades para vender.`); return; }
     const warehouseQuantity = slot.warehouse_quantity ?? products.find((item) => item.id === slot.product_id)?.warehouse_quantity ?? 0;
-    if (basket.some((line) => line.product_id === slot.product_id && line.slot_id !== slot.id)) { setError("Este produto aparece em mais de uma posição. Regista uma posição de cada vez."); return; }
-    if (soldSoFar >= slot.quantity) { setError(`A posição ${slot.selection_code} não tem mais unidades para registar.`); return; }
-    if (soldSoFar >= warehouseQuantity) { setError(`O armazém não tem stock suficiente para repor a posição ${slot.selection_code}.`); return; }
-    setError("");
-    setBasket((current) => {
-      const existing = current.find((line) => line.slot_id === slot.id);
-      if (!existing) return [...current, { slot_id: slot.id, product_id: slot.product_id!, name: slot.product!.name, image_url: slot.product!.image_url, selection_code: slot.selection_code, quantity: 1, unit_price: slotSalePrice(slot)! }];
-      return current.map((line) => line.slot_id === slot.id ? { ...line, quantity: line.quantity + 1 } : line);
+    if (warehouseQuantity < 1) { fail(`O armazém não tem stock suficiente para repor a posição ${slot.selection_code}.`); return; }
+
+    const formData = new FormData();
+    formData.set("machine_id", machineId);
+    formData.set("sale_date", saleDay);
+    formData.set("request_key", crypto.randomUUID());
+    formData.set("lines_json", JSON.stringify([{ slot_id: slot.id, quantity: 1 }]));
+
+    saleBusy.current = true;
+    setSaleFeedback({ slotId: slot.id, state: "saving", message: `Posição ${slot.selection_code}: a registar venda…` });
+    startSaleTransition(async () => {
+      try {
+        const result = await registerMachineSlotSale(formData);
+        if (result) fail(result);
+        else {
+          setSaleFeedback({ slotId: slot.id, state: "success", message: `Posição ${slot.selection_code}: 1 un. de ${slot.product!.name} vendida e reposta.` });
+        }
+        router.refresh();
+      } catch {
+        fail("Não foi possível confirmar o resultado da venda. Verifique o histórico antes de repetir.");
+        router.refresh();
+      } finally {
+        saleBusy.current = false;
+      }
     });
-    setNotice(`Posição ${slot.selection_code}: ${soldSoFar + 1} unidade(s) para validar.`);
   }
 
-  function tapSlot(slot: (typeof slotsWithProducts)[number] | null, tapTime: number) {
+  function tapSlot(slot: (typeof slotsWithProducts)[number] | null) {
     if (!slot) return;
     if (mode === "sale") {
-      addSaleTap(slot, tapTime);
+      sellOne(slot);
       return;
     }
     setSelectedId(slot.id);
@@ -189,16 +194,6 @@ export function MachineSlotMap({
     if (window.matchMedia("(max-width: 1023px)").matches) {
       requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ block: "start" }));
     }
-  }
-
-  function finishSale() {
-    if (!basket.length) { setError("Escolha pelo menos um produto na máquina."); return; }
-    submit(registerMachineSlotSale, {
-      machine_id: machineId,
-      sale_date: saleDay,
-      request_key: crypto.randomUUID(),
-      lines_json: JSON.stringify(basket.map(({ slot_id, quantity }) => ({ slot_id, quantity }))),
-    }, "Venda registada e quantidade reposta automaticamente.");
   }
 
   function refill() {
@@ -238,7 +233,6 @@ export function MachineSlotMap({
     {fullscreen && <header className="sticky top-0 z-10 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2">
       <h3 className="text-base font-semibold sm:text-lg">{machineName}</h3>
       <div className="flex flex-wrap gap-2">
-        {mode === "sale" && basket.length > 0 && <button type="button" onClick={() => salePanelRef.current?.scrollIntoView({ block: "start" })} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100 lg:hidden">Ver vendas</button>}
         {mode === "replenishment" && selected && <button type="button" onClick={() => surfaceRef.current?.scrollTo({ top: 0 })} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100 lg:hidden">Prateleiras</button>}
         <button ref={closeButtonRef} type="button" onClick={exitFullscreen} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-medium hover:bg-slate-100"><Minimize size={16} aria-hidden="true" /> Sair do ecrã inteiro</button>
       </div>
@@ -246,27 +240,32 @@ export function MachineSlotMap({
     <div className={fullscreen ? "mx-auto grid max-w-7xl grid-cols-1 items-start gap-4 p-2 sm:p-4 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]" : "grid grid-cols-1 items-start gap-4"}>
       <div className={`mx-auto w-full min-w-0 space-y-3 rounded-2xl border ${fullscreen ? "p-2 sm:p-4" : "max-w-[660px] p-3 sm:p-5"} ${machineBackground}`}>
         {!fullscreen && <button ref={openButtonRef} type="button" onClick={enterFullscreen} aria-label={`Abrir ${machineName} em ecrã inteiro`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-3 text-center text-lg font-semibold uppercase tracking-wide text-white hover:bg-slate-700 sm:text-xl">{machineName}<Maximize size={17} aria-hidden="true" className="shrink-0" /></button>}
+        {mode === "sale" && <div className="space-y-2 rounded-xl bg-white p-3">
+          <label className="block text-sm font-medium text-slate-800">Data da venda<input type="date" value={saleDay} disabled={salePending} onChange={(event) => setSaleDay(event.target.value)} className="field" /></label>
+          <p className="text-xs text-slate-600">Cada toque regista uma unidade imediatamente.</p>
+          <div className="h-20 overflow-y-auto"><p role={saleFeedback?.state === "error" ? "alert" : "status"} className={`rounded-lg p-2 text-sm ${saleFeedback?.state === "error" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{saleFeedback?.message ?? "Pronto para registar vendas."}</p></div>
+        </div>}
         {shelfRows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border-2 border-slate-300 bg-white p-2">
           <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Prateleira {rowIndex + 1}</p>
           <div className="grid gap-1 overflow-x-auto p-0.5 sm:gap-2" style={{ gridTemplateColumns: `repeat(${row.length}, minmax(44px, 1fr))` }}>
         {row.map((slot, slotIndex) => {
           const code = shelfCodes[rowIndex][slotIndex];
-          const configuredSlot = Boolean(slot && slot.active && (mode === "sale" ? slot.product?.image_url : slot.product_id));
+          const configuredSlot = Boolean(slot && slot.active && (mode === "sale" ? slot.product?.active && slot.product_id : slot.product_id));
           const stocked = Boolean(configuredSlot && slot && slot.quantity > 0);
           const low = Boolean(configuredSlot && slot && slot.quantity > 0 && slot.quantity <= 2);
           const isSelected = slot?.id === selectedId;
-          const saleLine = slot ? basket.find((line) => line.slot_id === slot.id) : null;
+          const feedback = saleFeedback?.slotId === slot?.id ? saleFeedback : null;
           const price = slot?.product ? slotSalePrice(slot) : null;
           const priceLabel = price == null ? null : euro.format(price);
           return <button
             key={slot?.id ?? `${rowIndex}-${code}`}
             type="button"
-            onClick={(event) => tapSlot(slot, event.timeStamp)}
-            disabled={!slot || (mode === "sale" && (!slot.active || !slot.product?.image_url))}
+            onClick={() => tapSlot(slot)}
+            disabled={!slot || salePending || (mode === "sale" && (pending || !slot.active || !slot.product?.active || !slot.product_id))}
             aria-label={`Posição ${code}${slot?.product ? `, ${slot.product.name}, ${slot.quantity} unidades${priceLabel ? `, preço de venda ${priceLabel}` : ""}` : ", sem produto associado"}`}
             title={`${code}${slot?.product ? ` · ${slot.product.name} · ${slot.quantity} un.${priceLabel ? ` · ${priceLabel}` : ""}` : " · por configurar"}`}
-            className={`flex min-h-[96px] flex-col items-center justify-between rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:min-h-[112px] ${isSelected ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-600" : low ? "border-amber-300 bg-amber-50" : stocked ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
-          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">＋</span>}{slot?.product && <span className="text-[9px] font-medium text-slate-500">{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{priceLabel && <span className="block w-full whitespace-nowrap rounded bg-slate-800 px-0.5 py-0.5 text-center text-[11px] leading-4 font-bold text-white tabular-nums sm:text-xs">{priceLabel}</span>}{mode === "sale" ? <span className="min-h-[12px] text-[9px] font-semibold text-emerald-800">{saleLine ? `Venda: ${saleLine.quantity}` : slot?.product?.image_url ? "Toque para vender" : "Sem foto"}</span> : slot?.product?.image_url ? null : <span className="line-clamp-2 text-[9px] leading-tight text-slate-600">{slot?.product?.name ?? "Livre"}</span>}</button>;
+            className={`flex min-h-[96px] flex-col items-center justify-between rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:min-h-[112px] disabled:cursor-not-allowed disabled:opacity-60 ${mode === "replenishment" && isSelected ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-600" : low ? "border-amber-300 bg-amber-50" : stocked ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
+          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">{mode === "sale" && slot?.product ? <span className="line-clamp-3 text-[9px] leading-tight">{slot.product.name}</span> : "＋"}</span>}{slot?.product && <span className="text-[9px] font-medium text-slate-500">{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{priceLabel && <span className="block w-full whitespace-nowrap rounded bg-slate-800 px-0.5 py-0.5 text-center text-[11px] leading-4 font-bold text-white tabular-nums sm:text-xs">{priceLabel}</span>}{mode === "sale" ? <span className="flex h-7 shrink-0 items-center text-[9px] leading-3 font-semibold text-emerald-800">{feedback?.state === "saving" ? "A registar…" : feedback?.state === "success" ? "Venda registada ✓" : feedback?.state === "error" ? "Ver aviso" : slot?.product?.active ? "Toque para vender" : "Sem produto"}</span> : slot?.product?.image_url ? null : <span className="line-clamp-2 text-[9px] leading-tight text-slate-600">{slot?.product?.name ?? "Livre"}</span>}</button>;
         })}
           </div>
         </div>)}
@@ -277,7 +276,7 @@ export function MachineSlotMap({
       <div className={fullscreen ? "grid grid-cols-2 gap-3" : "grid gap-3 sm:grid-cols-3"}>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Posições configuradas</p><p className="mt-1 text-xl font-semibold">{configured} <span className="text-sm font-normal text-[var(--muted)]">/ {positionCount}</span></p></article>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Unidades na máquina</p><p className="mt-1 text-xl font-semibold">{totalQuantity}</p></article>
-        <article className={`${fullscreen ? "col-span-2" : ""} rounded-xl border border-[var(--line)] bg-white p-4`}><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Um toque soma 1. Toque duas vezes rapidamente para reduzir o total em 1. Valide quando quiser." : "Toque numa posição para ver ou atualizar."}</p></article>
+        <article className={`${fullscreen ? "col-span-2" : ""} rounded-xl border border-[var(--line)] bg-white p-4`}><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Cada toque regista uma venda e repõe uma unidade automaticamente." : "Toque numa posição para ver ou atualizar."}</p></article>
       </div>
 
       {mode === "replenishment" && <aside ref={detailsRef} className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
@@ -311,13 +310,6 @@ export function MachineSlotMap({
         {notice && !pending && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
       </aside>}
 
-    {mode === "sale" && <div ref={salePanelRef} className="scroll-mt-24 space-y-3 rounded-2xl border border-[var(--line)] bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">Vendas por validar</h3><p className="text-sm text-[var(--muted)]">Um toque soma uma unidade; dois toques rápidos reduzem o total em uma. Podes validar em qualquer momento.</p></div><label className="text-sm font-medium">Data<input type="date" value={saleDay} onChange={(event) => setSaleDay(event.target.value)} className="field" /></label></div>
-      {basket.length ? <ul className="space-y-2">{basket.map((line) => <li key={line.slot_id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3"><span className="flex items-center gap-2 text-sm"><ProductThumbnail imageUrl={line.image_url} name={line.name} size="xs" /><span><strong>{line.selection_code}</strong> · {line.name} · {line.quantity} un.</span></span><strong className="text-sm">{euro.format(line.unit_price * line.quantity)}</strong></li>)}</ul> : <p className="rounded-xl bg-slate-50 p-4 text-sm text-[var(--muted)]">Ainda não registaste nenhuma venda. Toca na fotografia do produto na posição correspondente.</p>}
-      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {notice && !pending && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3"><p className="text-sm">Total estimado <strong className="ml-2 text-lg">{euro.format(basket.reduce((sum, line) => sum + line.unit_price * line.quantity, 0))}</strong></p><button type="button" disabled={pending || basket.length === 0} onClick={finishSale} className="rounded-xl bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A registar…" : "Validar vendas"}</button></div>
-    </div>}
       </div>
     </div>
   </section>;

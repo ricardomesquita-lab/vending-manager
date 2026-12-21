@@ -6,7 +6,7 @@
 2. Em **Fornecedores**, regista apenas nome e código.
 3. Em **Despesas**, regista data, tipo, valor total e descrição. Se necessário, associa a despesa a uma máquina ou fornecedor.
 4. Em **Máquinas**, escolhe **Repor produtos** ou **Registar vendas** e toca nas posições do esquema.
-5. Ao registar uma venda, a aplicação tenta repor automaticamente a mesma quantidade a partir do armazém. A venda só é confirmada se houver stock suficiente na posição e no armazém.
+5. No modo Registar vendas, cada toque numa posição com produto regista imediatamente uma venda de uma unidade, sem confirmação adicional. A aplicação repõe automaticamente a unidade a partir do armazém; a operação exige stock suficiente na posição e no armazém.
 6. Para recolher ou retirar dinheiro, abre **Registar dinheiro da máquina** no quadro dessa máquina.
 
 ## Preparação inicial
