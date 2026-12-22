@@ -1,6 +1,7 @@
 import { database, OWNER_ID } from './connection';
 import { identifier, SqlQuery } from './query';
 import { hasSession } from './session';
+import { recentMachineHistorySql, type RecentMachineHistoryEntry } from '@/features/replenishments/recent-history';
 
 function errorResult(error: unknown) {
   return { data: null, error: {
@@ -64,6 +65,14 @@ export async function createClient() {
   return {
     auth: { getUser: async () => ({ data: { user: { id: OWNER_ID } } }) },
     from: (table: string) => new ClientQuery(table),
+    async recentMachineHistory() {
+      try {
+        const rows = await execute(recentMachineHistorySql, []);
+        return { data: rows.map((row) => row.record as RecentMachineHistoryEntry), error: null };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
     async confirmInventoryCount(values: { scope: "warehouse" | "machine"; machineId: string | null; justification: string; lines: unknown[] }) {
       try {
         // Both existing functions run in one transaction, including all stock and history writes.

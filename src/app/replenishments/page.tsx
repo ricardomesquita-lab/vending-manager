@@ -6,6 +6,7 @@ import { ReplenishmentForm } from "@/features/replenishments/replenishment-form"
 import { createClient } from "@/lib/postgres/server";
 
 export const dynamic = "force-dynamic";
+const saleDateFormat = new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeZone: "Europe/Lisbon" });
 const dateFormat = new Intl.DateTimeFormat("pt-PT", { dateStyle: "short", timeStyle: "short", timeZone: "Europe/Lisbon" });
 
 export default async function ReplenishmentsPage() {
@@ -19,7 +20,7 @@ export default async function ReplenishmentsPage() {
     store.from("warehouse_stock").select("product_id,quantity,products(id,name)").gt("quantity", 0).order("product_id"),
     store.from("products").select("id,name,image_url,sale_price_gross,active").eq("active", true).order("name"),
     store.from("machine_slots").select("id,machine_id,selection_code,product_id,quantity,capacity,active,products(id,name,image_url,sale_price_gross,active)").eq("active", true).order("selection_code"),
-    store.from("replenishments").select("id,created_at,notes,machines(name,code),profiles(full_name),replenishment_lines(quantity,products(name,image_url),machine_slots(selection_code))").order("created_at", { ascending: false }).limit(50),
+    store.recentMachineHistory(),
     store.from("cash_operations").select("id,machine_id,operation_date,operation_type,amount,created_at,created_by,machines(name)").order("created_at", { ascending: false }).limit(50),
   ]);
   const warehouseByProduct = new Map((warehouse ?? []).map((row) => [row.product_id, row.quantity]));
@@ -32,16 +33,16 @@ export default async function ReplenishmentsPage() {
     <section className="mt-7"><h2 className="mb-3 text-lg font-semibold">Nova reposição</h2><ReplenishmentForm machines={machines ?? []} slotProducts={slotProducts} slots={slotOptions} stockUnavailable={Boolean(warehouseError)} isAdmin={profile?.role === "administrator"} /></section>
     <section className="mt-8">
       <h2 className="mb-3 text-lg font-semibold">Histórico recente</h2>
-      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar as reposições. Confirme se as migrations foram aplicadas.</p> : replenishments?.length ? <div className="space-y-3">{replenishments.map((item) => {
-        const code = item.machines?.[0]?.code;
+      {error ? <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Não foi possível carregar o histórico de vendas e reposições.</p> : replenishments?.length ? <div className="space-y-3">{replenishments.map((item) => {
+        const code = item.machine_code;
         const dark = code === "M3";
         return <article key={item.id} className={`rounded-2xl border p-5 ${machinePanelClasses(code)} ${dark ? "text-white" : ""}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className={`font-semibold ${machinePanelHeadingClasses(code)}`}>{item.machines?.[0]?.name ?? "Máquina"}</h3><time className={`text-sm ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>{dateFormat.format(new Date(item.created_at))}</time></div>
-          <p className={`mt-1 text-xs ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>Registado por {item.profiles?.[0]?.full_name || "utilizador"}</p>
-          <ul className="mt-3 flex flex-wrap gap-2">{item.replenishment_lines.map((line: { quantity: number; products: { name: string; image_url: string | null }[]; machine_slots: { selection_code: string }[] }, index: number) => { const product = line.products?.[0]; return <li key={`${item.id}-${index}`} className="flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-sm text-slate-800"><ProductThumbnail imageUrl={product?.image_url} name={product?.name ?? "Produto"} size="xs" />{product?.name ?? "Produto"} · {line.quantity} un.{line.machine_slots?.[0]?.selection_code ? ` · Posição ${line.machine_slots[0].selection_code}` : ""}</li>; })}</ul>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className={`font-semibold ${machinePanelHeadingClasses(code)}`}>{item.machine_name}</h3><time className={`text-sm ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>{item.sale_date ? saleDateFormat.format(new Date(item.sale_date + "T12:00:00Z")) : dateFormat.format(new Date(item.created_at))}</time></div>
+          <p className={`mt-1 text-xs ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>{item.kind === "sale" ? "Venda registada" : item.kind === "voided" ? "Venda anulada" : "Reposição"} · Registado por {item.full_name || "utilizador"}</p>
+          <ul className="mt-3 flex flex-wrap gap-2">{item.lines.map((line, index) => <li key={`${item.id}-${index}`} className="flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-sm text-slate-800"><ProductThumbnail imageUrl={line.image_url} name={line.product_name} size="xs" /><span>{line.product_name} <strong className="whitespace-nowrap">× {line.quantity}</strong>{line.selection_code ? ` · Posição ${line.selection_code}` : ""}</span></li>)}</ul>
           {item.notes && <p className={`mt-3 text-sm ${dark ? "text-neutral-200" : "text-slate-600"}`}>{item.notes}</p>}
         </article>;
-      })}</div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há reposições registadas.</p>}
+      })}</div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há vendas ou reposições registadas.</p>}
     </section>
     <section id="movimentos-dinheiro" className="mt-8">
       <h2 className="mb-3 text-lg font-semibold">Movimentos de dinheiro recentes</h2>
