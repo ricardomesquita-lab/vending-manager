@@ -43,3 +43,17 @@ export async function voidSale(saleId: string, reason: string): Promise<string |
   revalidatePath("/cash");
   return null;
 }
+
+export async function undoMachineSaleClick(saleId: string): Promise<string | null> {
+  if (typeof saleId !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(saleId)) return "Venda inválida.";
+  const store = await createClient();
+  if (!store) return "Inicie sessão para continuar.";
+  const { data: { user } } = await store.auth.getUser();
+  if (!user) return "Inicie sessão para continuar.";
+  const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (profile?.role !== "administrator") return "Só um administrador pode anular vendas.";
+  const { error } = await store.voidRecentMachineClick(saleId);
+  if (error) return "Não foi possível anular este clique. Atualize o histórico e confirme se já foi anulado.";
+  for (const path of ["/replenishments", "/stock", "/products", "/reports", "/dashboard", "/sales", "/cash"]) revalidatePath(path);
+  return null;
+}

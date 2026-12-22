@@ -1,7 +1,7 @@
 import { database, OWNER_ID } from './connection';
 import { identifier, SqlQuery } from './query';
 import { hasSession } from './session';
-import { recentMachineHistorySql, type RecentMachineHistoryEntry } from '@/features/replenishments/recent-history';
+import { recentMachineHistorySql, voidRecentMachineClickSql, type RecentMachineHistoryEntry } from '@/features/replenishments/recent-history';
 
 function errorResult(error: unknown) {
   return { data: null, error: {
@@ -69,6 +69,15 @@ export async function createClient() {
       try {
         const rows = await execute(recentMachineHistorySql, []);
         return { data: rows.map((row) => row.record as RecentMachineHistoryEntry), error: null };
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+    async voidRecentMachineClick(saleId: string) {
+      try {
+        const rows = await execute(voidRecentMachineClickSql, [saleId]);
+        if (rows.length !== 1) return errorResult(new Error("Esta venda já foi anulada ou não corresponde a um clique individual."));
+        return { error: null };
       } catch (error) {
         return errorResult(error);
       }

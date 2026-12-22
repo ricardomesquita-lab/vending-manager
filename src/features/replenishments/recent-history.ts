@@ -4,6 +4,7 @@ export type RecentMachineHistoryEntry = {
   kind: "sale" | "voided" | "replenishment";
   created_at: string;
   sale_date: string | null;
+  undo_sale_id: string | null;
   notes: string;
   machine_name: string;
   machine_code: string;
@@ -17,7 +18,12 @@ with sale_groups as (
          l.product_id, l.machine_slot_id,
          -- Do not combine voids or old lines without a known position.
          case when s.status <> 'confirmed' or l.machine_slot_id is null then s.id end as separate_sale_id,
-         sum(l.quantity)::integer as quantity, max(s.created_at) as created_at
+         sum(l.quantity)::integer as quantity, max(s.created_at) as created_at,
+         max(s.void_reason) as void_reason,
+         (array_agg(s.id order by s.created_at desc, s.id desc) filter (
+           where s.status = 'confirmed' and l.quantity = 1 and l.machine_slot_id is not null
+             and not exists (select 1 from public.sale_lines other where other.sale_id = s.id and other.id <> l.id)
+         ))[1] as undo_sale_id
   from public.sale_auto_replenishments a
   join public.sales s on s.id = a.sale_id
   join public.sale_lines l on l.sale_id = s.id
@@ -27,7 +33,8 @@ with sale_groups as (
   select concat_ws(':', 'sale', g.machine_id, g.sale_date, g.created_by, g.status,
                    g.product_id, g.machine_slot_id, g.separate_sale_id) as id,
          case when g.status = 'voided' then 'voided' else 'sale' end as kind,
-         g.created_at, g.sale_date, 'Reposição automática após venda'::text as notes,
+         g.created_at, g.sale_date, g.undo_sale_id,
+         case when g.status = 'voided' then coalesce(g.void_reason, 'Venda anulada') else 'Reposição automática após venda' end as notes,
          m.name as machine_name, m.code as machine_code, p.full_name,
          json_build_array(json_build_object(
            'quantity', g.quantity, 'product_name', pr.name, 'image_url', pr.image_url,
@@ -40,7 +47,7 @@ with sale_groups as (
 
   union all
 
-  select r.id::text, 'replenishment', r.created_at, null::date, r.notes,
+  select r.id::text, 'replenishment', r.created_at, null::date, null::uuid, r.notes,
          m.name, m.code, p.full_name,
          (select coalesce(json_agg(json_build_object(
            'quantity', l.quantity, 'product_name', pr.name, 'image_url', pr.image_url,
@@ -56,4 +63,18 @@ with sale_groups as (
 )
 select row_to_json(entry) as record
 from (select * from history order by created_at desc, id limit 50) entry
+`;
+
+/** Reverse exactly one original click. The existing void function locks the sale and
+ * restores the automatic replenishment atomically; it rejects a second reversal. */
+export const voidRecentMachineClickSql = `
+select public.void_sale(s.id, 'Clique por engano') as result
+from public.sales s
+join public.sale_auto_replenishments a on a.sale_id = s.id
+where s.id = $1::uuid and s.status = 'confirmed'
+  and exists (
+    select 1 from public.sale_lines l where l.sale_id = s.id
+    group by l.sale_id
+    having count(*) = 1 and sum(l.quantity) = 1 and count(l.machine_slot_id) = 1
+  )
 `;

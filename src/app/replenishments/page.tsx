@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PhaseTwoNav } from "@/components/phase-two-nav";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { machinePanelClasses, machinePanelHeadingClasses } from "@/features/machines/machine-panel-colors";
+import { UndoSaleClickControl } from "@/features/sales/undo-sale-click-control";
 import { ReplenishmentForm } from "@/features/replenishments/replenishment-form";
 import { createClient } from "@/lib/postgres/server";
 
@@ -40,6 +41,8 @@ export default async function ReplenishmentsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2"><h3 className={`font-semibold ${machinePanelHeadingClasses(code)}`}>{item.machine_name}</h3><time className={`text-sm ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>{item.sale_date ? saleDateFormat.format(new Date(item.sale_date + "T12:00:00Z")) : dateFormat.format(new Date(item.created_at))}</time></div>
           <p className={`mt-1 text-xs ${dark ? "text-neutral-300" : "text-[var(--muted)]"}`}>{item.kind === "sale" ? "Venda registada" : item.kind === "voided" ? "Venda anulada" : "Reposição"} · Registado por {item.full_name || "utilizador"}</p>
           <ul className="mt-3 flex flex-wrap gap-2">{item.lines.map((line, index) => <li key={`${item.id}-${index}`} className="flex items-center gap-2 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-sm text-slate-800"><ProductThumbnail imageUrl={line.image_url} name={line.product_name} size="xs" /><span>{line.product_name} <strong className="whitespace-nowrap">× {line.quantity}</strong>{line.selection_code ? ` · Posição ${line.selection_code}` : ""}</span></li>)}</ul>
+          {item.kind === "sale" && item.undo_sale_id && profile?.role === "administrator" &&
+            <UndoSaleClickControl key={item.undo_sale_id} saleId={item.undo_sale_id} productName={item.lines[0].product_name} position={item.lines[0].selection_code} dark={dark} />}
           {item.notes && <p className={`mt-3 text-sm ${dark ? "text-neutral-200" : "text-slate-600"}`}>{item.notes}</p>}
         </article>;
       })}</div> : <p className="rounded-2xl border border-dashed border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">Ainda não há vendas ou reposições registadas.</p>}

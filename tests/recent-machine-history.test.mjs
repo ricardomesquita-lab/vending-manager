@@ -10,7 +10,7 @@ test('recent history aggregates auto-replenished sales by date, machine, product
   assert.match(recentMachineHistorySql, /case when s\.status <> 'confirmed' or l\.machine_slot_id is null then s\.id end/);
   assert.match(recentMachineHistorySql, /where not exists \(select 1 from public\.sale_auto_replenishments a where a\.replenishment_id = r\.id\)/);
   assert.match(recentMachineHistorySql, /select \* from history order by created_at desc, id limit 50/);
-  assert.doesNotMatch(recentMachineHistorySql, /\b(insert|update|delete)\b/i);
+  assert.doesNotMatch(recentMachineHistorySql, /\b(insert|update|delete|void_sale)\b/i);
 });
 
 test('machines page renders grouped quantities, date and position while distinguishing manual replenishments and voids', async () => {
