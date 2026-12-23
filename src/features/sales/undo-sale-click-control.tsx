@@ -36,7 +36,7 @@ export function UndoSaleClickControl({ saleId, productName, position, dark }: { 
   return <div className="mt-3 space-y-2">
     {done ? <p role="status" className={dark ? "text-sm text-emerald-200" : "text-sm text-emerald-800"}>Clique anulado.</p> : confirming ?
       <div className="flex flex-wrap items-center gap-2">
-        <p className="w-full text-sm">Anular 1 unidade de {productName}{position ? ` da posição ${position}` : ""}? A reposição automática será revertida.</p>
+        <p className="w-full text-sm">Anular 1 unidade de {productName}{position ? ` da posição ${position}` : ""}? O stock será corrigido de acordo com o movimento original.</p>
         <button type="button" disabled={pending} onClick={undo} className="rounded-lg bg-red-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A anular…" : "Confirmar anulação"}</button>
         <button type="button" disabled={pending} onClick={() => {setConfirming(false); setError("");}} className={`rounded-lg border px-3 py-2 text-sm ${dark ? "border-neutral-500 text-white" : "border-slate-300 text-slate-700"}`}>Cancelar</button>
       </div> :

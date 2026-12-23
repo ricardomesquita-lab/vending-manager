@@ -53,7 +53,7 @@ export async function undoMachineSaleClick(saleId: string): Promise<string | nul
   const { data: profile } = await store.from("profiles").select("role").eq("id", user.id).maybeSingle();
   if (profile?.role !== "administrator") return "Só um administrador pode anular vendas.";
   const { error } = await store.voidRecentMachineClick(saleId);
-  if (error) return "Não foi possível anular este clique. Atualize o histórico e confirme se já foi anulado.";
+  if (error) return error.code === "23514" ? "A anulação ultrapassaria a capacidade da posição. Confirme o stock físico antes de tentar novamente." : "Não foi possível anular este clique. Atualize o histórico e confirme se já foi anulado.";
   for (const path of ["/replenishments", "/stock", "/products", "/reports", "/dashboard", "/sales", "/cash"]) revalidatePath(path);
   return null;
 }

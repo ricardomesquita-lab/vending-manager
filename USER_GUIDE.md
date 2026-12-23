@@ -13,7 +13,7 @@
 
 O administrador pode abrir **Mais** para aceder ao catálogo de produtos, compras e stocks. As compras aumentam o stock do armazém; é desse stock que vêm as reposições automáticas das máquinas. As contagens físicas encontram-se dentro de **Stocks**.
 
-As vendas mantêm o preço e o custo registados no momento. Se uma venda com reposição automática for anulada, a aplicação repõe as unidades no armazém e mantém os stocks consistentes.
+As vendas mantêm o preço e o custo registados no momento. Em Registar vendas, cada toque retira uma unidade da posição sem alterar o armazém. Em Repor produtos, cada toque transfere uma unidade do armazém para a posição. A quantidade a laranja indica que a posição está abaixo da capacidade; use Editar para ajustes diretos ou reposições de várias unidades. A anulação de uma venda nova repõe stock na máquina; vendas antigas com reposição automática continuam a reverter o movimento original.
 
 As escolhas dos cartões do Painel ficam guardadas neste navegador/dispositivo. Os valores financeiros são estimativas de gestão e não substituem a contabilidade oficial.
 

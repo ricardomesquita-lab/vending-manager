@@ -14,7 +14,7 @@ export function ReplenishmentForm({ machines, slotProducts, slots, isAdmin, stoc
   const unsupportedMachines = machines.filter((machine) => !supportedCodes.has(machine.code));
 
   return <div className="space-y-4">
-    <p className="text-sm text-[var(--muted)]">Regista a reposição ou a venda sem sair desta página. As três máquinas estão visíveis ao mesmo tempo.</p>
+    <p className="text-sm text-[var(--muted)]">Escolhe vender ou repor: cada toque movimenta uma unidade. A quantidade fica a laranja enquanto a posição não estiver completa.</p>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Operação nas máquinas">
       <button type="button" aria-pressed={mode === "replenishment"} onClick={() => setMode("replenishment")} className={`rounded-full border px-4 py-2 text-sm font-medium ${mode === "replenishment" ? "border-emerald-300 bg-emerald-100 text-emerald-900" : "border-[var(--line)] bg-white text-slate-700"}`}>Repor produtos</button>
       <button id="operacoes-venda" type="button" aria-pressed={mode === "sale"} onClick={() => setMode("sale")} className={`rounded-full border px-4 py-2 text-sm font-medium ${mode === "sale" ? "border-emerald-300 bg-emerald-100 text-emerald-900" : "border-[var(--line)] bg-white text-slate-700"}`}>Registar vendas</button>

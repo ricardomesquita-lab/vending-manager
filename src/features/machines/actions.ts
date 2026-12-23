@@ -45,17 +45,20 @@ export async function registerMachineSlotSale(formData: FormData): Promise<strin
   try { lines = JSON.parse(String(formData.get("lines_json") ?? "")); }
   catch { return "A lista de posições da venda é inválida."; }
   if (!Array.isArray(lines) || lines.length === 0 || lines.length > 35) return "Escolha pelo menos uma posição.";
-  const { error } = await store.rpc("register_machine_slot_sale_and_replenish", {
+  const { error } = await store.rpc("register_machine_slot_sale", {
     p_machine_id: String(formData.get("machine_id") ?? ""),
     p_sale_date: String(formData.get("sale_date") ?? ""),
     p_lines: lines,
     p_request_key: String(formData.get("request_key") ?? ""),
   });
-  if (error) return error.code === "23514" ? "Stock insuficiente na máquina ou no armazém. A venda não foi registada." : "A venda não foi registada. Confirme as posições e se o caixa desse dia já foi fechado.";
+  if (error) return error.code === "23514" ? "Stock insuficiente nesta posição da máquina. A venda não foi registada." : "A venda não foi registada. Confirme as posições e se o caixa desse dia já foi fechado.";
   revalidatePath("/sales");
   revalidatePath("/replenishments");
   revalidatePath("/stock");
   revalidatePath("/cash");
+  revalidatePath("/products");
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
   return null;
 }
 
@@ -77,5 +80,7 @@ export async function replenishMachineSlot(formData: FormData): Promise<string |
   revalidatePath("/replenishments");
   revalidatePath("/stock");
   revalidatePath("/sales");
+  revalidatePath("/products");
+  revalidatePath("/dashboard");
   return null;
 }

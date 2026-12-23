@@ -64,6 +64,9 @@ export function MachineSlotMap({
   const [saleDay, setSaleDay] = useState(saleDate || localToday());
   const saleBusy = useRef(false);
   const [salePending, startSaleTransition] = useTransition();
+  const restockBusy = useRef(false);
+  const [restockPending, startRestockTransition] = useTransition();
+  const [restockFeedback, setRestockFeedback] = useState<{ slotId: string; state: "saving" | "success" | "error"; message: string } | null>(null);
   const [saleFeedback, setSaleFeedback] = useState<{ slotId: string; state: "saving" | "success" | "error"; message: string } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -145,13 +148,10 @@ export function MachineSlotMap({
   }
 
   function sellOne(slot: (typeof slotsWithProducts)[number]) {
-    if (saleBusy.current || salePending || pending || !slot.active || !slot.product?.active || !slot.product_id) return;
+    if (saleBusy.current || salePending || restockBusy.current || restockPending || pending || !slot.active || !slot.product?.active || !slot.product_id) return;
     const fail = (message: string) => setSaleFeedback({ slotId: slot.id, state: "error", message });
     if (!saleDay) { fail("Indique a data da venda."); return; }
-    if (stockUnavailable) { fail("Não foi possível consultar o stock do armazém."); return; }
     if (slot.quantity < 1) { fail(`A posição ${slot.selection_code} não tem unidades para vender.`); return; }
-    const warehouseQuantity = slot.warehouse_quantity ?? products.find((item) => item.id === slot.product_id)?.warehouse_quantity ?? 0;
-    if (warehouseQuantity < 1) { fail(`O armazém não tem stock suficiente para repor a posição ${slot.selection_code}.`); return; }
 
     const formData = new FormData();
     formData.set("machine_id", machineId);
@@ -166,7 +166,7 @@ export function MachineSlotMap({
         const result = await registerMachineSlotSale(formData);
         if (result) fail(result);
         else {
-          setSaleFeedback({ slotId: slot.id, state: "success", message: `Posição ${slot.selection_code}: 1 un. de ${slot.product!.name} vendida e reposta.` });
+          setSaleFeedback({ slotId: slot.id, state: "success", message: `Posição ${slot.selection_code}: 1 un. de ${slot.product!.name} vendida.` });
         }
         router.refresh();
       } catch {
@@ -178,12 +178,50 @@ export function MachineSlotMap({
     });
   }
 
+  function replenishOne(slot: (typeof slotsWithProducts)[number]) {
+    if (restockBusy.current || restockPending || saleBusy.current || salePending || pending || !slot.active || !slot.product?.active || !slot.product_id) return;
+    const fail = (message: string) => setRestockFeedback({ slotId: slot.id, state: "error", message });
+    if (stockUnavailable) { fail("Não foi possível consultar o stock do armazém."); return; }
+    if (slot.quantity >= slot.capacity) { fail(`A posição ${slot.selection_code} já está cheia.`); return; }
+    const available = slot.warehouse_quantity ?? products.find((item) => item.id === slot.product_id)?.warehouse_quantity ?? 0;
+    if (available < 1) { fail(`Não há stock no armazém para repor a posição ${slot.selection_code}.`); return; }
+    const formData = new FormData();
+    formData.set("slot_id", slot.id);
+    formData.set("quantity", "1");
+    formData.set("request_key", crypto.randomUUID());
+    formData.set("notes", `Reposição na posição ${slot.selection_code}`);
+    restockBusy.current = true;
+    setRestockFeedback({ slotId: slot.id, state: "saving", message: `Posição ${slot.selection_code}: a repor…` });
+    startRestockTransition(async () => {
+      try {
+        const result = await replenishMachineSlot(formData);
+        if (result) fail(result);
+        else setRestockFeedback({ slotId: slot.id, state: "success", message: `Posição ${slot.selection_code}: 1 un. de ${slot.product!.name} reposta.` });
+        router.refresh();
+      } catch {
+        fail("Não foi possível confirmar a reposição. Verifique o histórico antes de repetir.");
+        router.refresh();
+      } finally {
+        restockBusy.current = false;
+      }
+    });
+  }
+
   function tapSlot(slot: (typeof slotsWithProducts)[number] | null) {
     if (!slot) return;
     if (mode === "sale") {
       sellOne(slot);
       return;
     }
+    if (slot.product_id && slot.product?.active) {
+      replenishOne(slot);
+      return;
+    }
+    editSlot(slot);
+  }
+
+  function editSlot(slot: (typeof slotsWithProducts)[number]) {
+    if (saleBusy.current || restockBusy.current || salePending || restockPending || pending) return;
     setSelectedId(slot.id);
     setProductId(slot.product_id ?? "");
     setSlotCode(slot.selection_code);
@@ -197,7 +235,7 @@ export function MachineSlotMap({
   }
 
   function refill() {
-    if (!selected) return;
+    if (!selected || pending || restockBusy.current || restockPending || salePending) return;
     submit(replenishMachineSlot, {
       slot_id: selected.id,
       quantity,
@@ -242,8 +280,12 @@ export function MachineSlotMap({
         {!fullscreen && <button ref={openButtonRef} type="button" onClick={enterFullscreen} aria-label={`Abrir ${machineName} em ecrã inteiro`} className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800 px-3 py-3 text-center text-lg font-semibold uppercase tracking-wide text-white hover:bg-slate-700 sm:text-xl">{machineName}<Maximize size={17} aria-hidden="true" className="shrink-0" /></button>}
         {mode === "sale" && <div className="space-y-2 rounded-xl bg-white p-3">
           <label className="block text-sm font-medium text-slate-800">Data da venda<input type="date" value={saleDay} disabled={salePending} onChange={(event) => setSaleDay(event.target.value)} className="field" /></label>
-          <p className="text-xs text-slate-600">Cada toque regista uma unidade imediatamente.</p>
+          <p className="text-xs text-slate-600">Cada toque vende uma unidade da posição, sem repor.</p>
           <div className="h-20 overflow-y-auto"><p role={saleFeedback?.state === "error" ? "alert" : "status"} className={`rounded-lg p-2 text-sm ${saleFeedback?.state === "error" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{saleFeedback?.message ?? "Pronto para registar vendas."}</p></div>
+        </div>}
+        {mode === "replenishment" && <div className="space-y-2 rounded-xl bg-white p-3">
+          <p className="text-xs text-slate-600">Cada toque repõe uma unidade a partir do armazém. Use Editar para ajustar o stock ou a posição.</p>
+          <div className="h-20 overflow-y-auto"><p role={restockFeedback?.state === "error" ? "alert" : "status"} className={`rounded-lg p-2 text-sm ${restockFeedback?.state === "error" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>{restockFeedback?.message ?? "Pronto para repor produtos."}</p></div>
         </div>}
         {shelfRows.map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border-2 border-slate-300 bg-white p-2">
           <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Prateleira {rowIndex + 1}</p>
@@ -252,20 +294,20 @@ export function MachineSlotMap({
           const code = shelfCodes[rowIndex][slotIndex];
           const configuredSlot = Boolean(slot && slot.active && (mode === "sale" ? slot.product?.active && slot.product_id : slot.product_id));
           const stocked = Boolean(configuredSlot && slot && slot.quantity > 0);
-          const low = Boolean(configuredSlot && slot && slot.quantity > 0 && slot.quantity <= 2);
+          const needsRefill = Boolean(configuredSlot && slot && slot.quantity < slot.capacity);
           const isSelected = slot?.id === selectedId;
-          const feedback = saleFeedback?.slotId === slot?.id ? saleFeedback : null;
+          const lastFeedback = mode === "sale" ? saleFeedback : restockFeedback;
+          const feedback = lastFeedback?.slotId === slot?.id ? lastFeedback : null;
           const price = slot?.product ? slotSalePrice(slot) : null;
           const priceLabel = price == null ? null : euro.format(price);
-          return <button
-            key={slot?.id ?? `${rowIndex}-${code}`}
+          return <div key={slot?.id ?? `${rowIndex}-${code}`} className="flex min-w-0 flex-col gap-1"><button
             type="button"
             onClick={() => tapSlot(slot)}
-            disabled={!slot || salePending || (mode === "sale" && (pending || !slot.active || !slot.product?.active || !slot.product_id))}
+            disabled={!slot || salePending || restockPending || pending || (mode === "sale" && (!slot.active || !slot.product?.active || !slot.product_id))}
             aria-label={`Posição ${code}${slot?.product ? `, ${slot.product.name}, ${slot.quantity} unidades${priceLabel ? `, preço de venda ${priceLabel}` : ""}` : ", sem produto associado"}`}
             title={`${code}${slot?.product ? ` · ${slot.product.name} · ${slot.quantity} un.${priceLabel ? ` · ${priceLabel}` : ""}` : " · por configurar"}`}
-            className={`flex min-h-[96px] flex-col items-center justify-between rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:min-h-[112px] disabled:cursor-not-allowed disabled:opacity-60 ${mode === "replenishment" && isSelected ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-600" : low ? "border-amber-300 bg-amber-50" : stocked ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
-          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">{mode === "sale" && slot?.product ? <span className="line-clamp-3 text-[9px] leading-tight">{slot.product.name}</span> : "＋"}</span>}{slot?.product && <span className="text-[9px] font-medium text-slate-500">{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{priceLabel && <span className="block w-full whitespace-nowrap rounded bg-slate-800 px-0.5 py-0.5 text-center text-[11px] leading-4 font-bold text-white tabular-nums sm:text-xs">{priceLabel}</span>}{mode === "sale" ? <span className="flex h-7 shrink-0 items-center text-[9px] leading-3 font-semibold text-emerald-800">{feedback?.state === "saving" ? "A registar…" : feedback?.state === "success" ? "Venda registada ✓" : feedback?.state === "error" ? "Ver aviso" : slot?.product?.active ? "Toque para vender" : "Sem produto"}</span> : slot?.product?.image_url ? null : <span className="line-clamp-2 text-[9px] leading-tight text-slate-600">{slot?.product?.name ?? "Livre"}</span>}</button>;
+            className={`flex w-full flex-1 min-h-[96px] flex-col items-center justify-between rounded-lg border p-1 text-center transition focus:outline-none focus:ring-2 focus:ring-emerald-600 sm:min-h-[112px] disabled:cursor-not-allowed disabled:opacity-60 ${mode === "replenishment" && isSelected ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-600" : needsRefill ? "border-orange-300 bg-orange-50" : stocked ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50"}`}
+          >{slot?.product?.image_url ? <img src={slot.product.image_url} alt="" className="h-[68px] w-full min-w-0 flex-1 object-contain sm:h-[80px]" /> : <span className="flex h-12 w-12 max-w-full items-center justify-center rounded-md bg-slate-200 text-lg text-slate-500">{slot?.product ? <span className="line-clamp-3 text-[9px] leading-tight">{slot.product.name}</span> : "＋"}</span>}{slot?.product && <span title={needsRefill ? `Faltam ${slot.capacity - slot.quantity} unidades para completar` : "Posição completa"} className={`whitespace-nowrap rounded px-1 text-[10px] font-bold tabular-nums ${needsRefill ? "bg-orange-100 text-orange-800" : "text-slate-600"}`}>{slot.quantity}/{slot.capacity}</span>}<span className="text-xs font-bold text-slate-800">{code}</span>{priceLabel && <span className="block w-full whitespace-nowrap rounded bg-slate-800 px-0.5 py-0.5 text-center text-[11px] leading-4 font-bold text-white tabular-nums sm:text-xs">{priceLabel}</span>}{mode === "sale" ? <span className="flex h-7 shrink-0 items-center text-[9px] leading-3 font-semibold text-emerald-800">{feedback?.state === "saving" ? "A registar…" : feedback?.state === "success" ? "Venda registada ✓" : feedback?.state === "error" ? "Ver aviso" : slot?.product?.active ? "Toque para vender" : "Sem produto"}</span> : <span className="flex h-7 shrink-0 items-center text-[9px] leading-3 font-semibold text-emerald-800">{feedback?.state === "saving" ? "A repor…" : feedback?.state === "success" ? "Reposto ✓" : feedback?.state === "error" ? "Ver aviso" : slot?.product?.active ? "Toque para repor" : "Configurar"}</span>}</button>{mode === "replenishment" && slot?.product_id && <button type="button" aria-label={`Editar posição ${code}`} disabled={pending || salePending || restockPending} onClick={() => editSlot(slot)} className="min-h-7 rounded border border-slate-300 bg-white px-0.5 text-[9px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Editar</button>}</div>;
         })}
           </div>
         </div>)}
@@ -276,11 +318,11 @@ export function MachineSlotMap({
       <div className={fullscreen ? "grid grid-cols-2 gap-3" : "grid gap-3 sm:grid-cols-3"}>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Posições configuradas</p><p className="mt-1 text-xl font-semibold">{configured} <span className="text-sm font-normal text-[var(--muted)]">/ {positionCount}</span></p></article>
         <article className="rounded-xl border border-[var(--line)] bg-white p-4"><p className="text-xs text-[var(--muted)]">Unidades na máquina</p><p className="mt-1 text-xl font-semibold">{totalQuantity}</p></article>
-        <article className={`${fullscreen ? "col-span-2" : ""} rounded-xl border border-[var(--line)] bg-white p-4`}><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Cada toque regista uma venda e repõe uma unidade automaticamente." : "Toque numa posição para ver ou atualizar."}</p></article>
+        <article className={`${fullscreen ? "col-span-2" : ""} rounded-xl border border-[var(--line)] bg-white p-4`}><p className="text-xs text-[var(--muted)]">Como usar</p><p className="mt-1 text-sm">{mode === "sale" ? "Cada toque regista uma venda e reduz o stock da posição." : "Cada toque repõe uma unidade. Use Editar para outras alterações."}</p></article>
       </div>
 
       {mode === "replenishment" && <aside ref={detailsRef} className="scroll-mt-24 space-y-4 rounded-2xl border border-[var(--line)] bg-white p-5">
-        {!selected ? <div><h3 className="font-semibold">Escolha uma posição</h3><p className="mt-2 text-sm text-[var(--muted)]">Toque numa posição do esquema para ver o produto e atualizar o stock.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">Verde: stock disponível</span><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">Amarelo: pouco stock</span><span className="rounded-full bg-slate-200 px-2.5 py-1 text-slate-800">Cinzento: sem produto ou sem stock</span></div>{!slotsWithProducts.length && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">As posições ainda não foram criadas. Aplique a migration de posições da máquina.</p>}</div> : <>
+        {!selected ? <div><h3 className="font-semibold">Escolha uma posição</h3><p className="mt-2 text-sm text-[var(--muted)]">Use Editar numa posição para ver o produto e atualizar o stock, ou toque numa posição livre para a configurar.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-900">Verde: posição completa</span><span className="rounded-full bg-amber-100 px-2.5 py-1 text-amber-900">Laranja: falta repor</span><span className="rounded-full bg-slate-200 px-2.5 py-1 text-slate-800">Cinzento: sem produto</span></div>{!slotsWithProducts.length && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">As posições ainda não foram criadas. Aplique a migration de posições da máquina.</p>}</div> : <>
           <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">Posição {selected.selection_code}</p><h3 className="mt-1 flex items-center gap-2 text-lg font-semibold"><ProductThumbnail imageUrl={selected.product?.image_url} name={selected.product?.name ?? "Produto"} size="sm" />{selected.product?.name ?? "Sem produto associado"}</h3></div><button type="button" onClick={() => setSelectedId(null)} aria-label="Fechar posição" className="rounded-lg border border-[var(--line)] px-3 py-1 text-sm">Fechar</button></div>
           {isAdmin && mode === "replenishment" && assignmentPreview && <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3"><ProductThumbnail imageUrl={assignmentPreview.image_url} name={assignmentPreview.name} size="sm" /><span className="text-sm font-medium">{assignmentPreview.name}</span></div>}
 
@@ -293,7 +335,7 @@ export function MachineSlotMap({
             <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4"><div><p className="text-xs text-[var(--muted)]">Na posição</p><p className="mt-1 text-2xl font-semibold">{selected.quantity}<span className="ml-1 text-sm font-normal">un.</span></p></div><div><p className="text-xs text-[var(--muted)]">Capacidade</p><p className="mt-1 text-2xl font-semibold">{selected.capacity}<span className="ml-1 text-sm font-normal">un.</span></p></div></div>
               <p className="text-sm text-[var(--muted)]">Stock no armazém: <strong className="text-[var(--foreground)]">{availableToRefill} un.</strong></p>
               <label className="block text-sm font-medium">Quantidade a repor<input type="number" min="1" max={maxToRefill || undefined} step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} disabled={!maxToRefill} className="field" /></label>
-              <button type="button" disabled={pending || maxToRefill < 1} onClick={refill} className="w-full rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A repor…" : "Repor esta posição"}</button>
+              <button type="button" disabled={pending || restockPending || salePending || maxToRefill < 1} onClick={refill} className="w-full rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{pending ? "A repor…" : "Repor esta posição"}</button>
               {maxToRefill < 1 && <p className="text-sm text-amber-800">Não há stock no armazém ou espaço livre nesta posição.</p>}
             {isAdmin && mode === "replenishment" && selected.quantity === 0 && <details className="rounded-xl border border-[var(--line)] p-3"><summary className="cursor-pointer text-sm font-medium">Alterar produto ou capacidade</summary><div className="mt-3 space-y-3"><label className="block text-sm font-medium">Produto<select value={productId} onChange={(event) => setProductId(event.target.value)} className="field"><option value="">Sem produto</option>{products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="block text-sm font-medium">Capacidade<input type="number" min="1" step="1" value={capacity} onChange={(event) => setCapacity(event.target.value)} className="field" /></label><button type="button" disabled={pending || !productId} onClick={saveAssignment} className="w-full rounded-xl border border-[var(--line)] px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Guardar posição</button></div></details>}
           </> : isAdmin && mode === "replenishment" ? <>

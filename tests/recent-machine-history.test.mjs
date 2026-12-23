@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { recentMachineHistorySql } from '../src/features/replenishments/recent-history.ts';
 
-test('recent history aggregates auto-replenished sales by date, machine, product and exact position before limiting', () => {
-  assert.match(recentMachineHistorySql, /join public\.sales s on s\.id = a\.sale_id/);
+test('recent history aggregates manual and historical auto-replenished sales by date, machine, product and exact position before limiting', () => {
+  assert.match(recentMachineHistorySql, /from public\.sales s\s+join public\.sale_lines l on l\.sale_id = s\.id\s+left join public\.sale_auto_replenishments a on a\.sale_id = s\.id/);
+  assert.match(recentMachineHistorySql, /where l\.machine_slot_id is not null or a\.sale_id is not null/);
   assert.match(recentMachineHistorySql, /sum\(l\.quantity\)::integer as quantity/);
   assert.match(recentMachineHistorySql, /group by s\.machine_id, s\.sale_date, s\.created_by, s\.status,\s+l\.product_id, l\.machine_slot_id, separate_sale_id/);
   assert.match(recentMachineHistorySql, /case when s\.status <> 'confirmed' or l\.machine_slot_id is null then s\.id end/);

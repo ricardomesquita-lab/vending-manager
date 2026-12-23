@@ -11,7 +11,8 @@ test('undo targets the latest confirmed one-unit sale, never the entire grouped 
   assert.match(history, /select public\.void_sale\(s\.id, 'Clique por engano'\)/);
   assert.match(history, /where s\.id = \$1::uuid and s\.status = 'confirmed'/);
   assert.match(history, /having count\(\*\) = 1 and sum\(l\.quantity\) = 1 and count\(l\.machine_slot_id\) = 1/);
-  assert.match(history, /join public\.sale_auto_replenishments a on a\.sale_id = s\.id/);
+  const undoSql = history.slice(history.indexOf("export const voidRecentMachineClickSql"));
+  assert.doesNotMatch(undoSql, /sale_auto_replenishments/);
 });
 test('undo control requires confirmation and only one in-flight request, with server-side authorization', async () => {
   const page = await load('../src/app/replenishments/page.tsx');
